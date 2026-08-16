@@ -1,4 +1,4 @@
-﻿[project]
+[project]
 name = "greengrid"
 version = "0.1.0"
 description = "Local-first green inference ordering platform"

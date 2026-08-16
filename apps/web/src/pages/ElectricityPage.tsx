@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Battery, Bolt, CalendarClock,
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
-  LineChart as LineIcon, PieChart as PieIcon, PlugZap, Radio,
-  Receipt, ShieldAlert, Timer, TrendingDown, TrendingUp, Zap,
+  LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
+  Receipt, Send, ShieldAlert, Timer, TrendingDown, TrendingUp, Zap,
 } from 'lucide-react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend,
@@ -23,6 +23,7 @@ const TABS = [
   { key: 'green', label: '绿电合规', icon: Leaf },
   { key: 'dr', label: '需求响应', icon: PlugZap },
   { key: 'settlement', label: '结算对账', icon: Receipt },
+  { key: 'feishu', label: '飞书联动', icon: MessageSquare },
 ] as const
 
 type TabKey = typeof TABS[number]['key']
@@ -584,6 +585,138 @@ function SettlementTab() {
   )
 }
 
+/* ============================ Feishu ============================ */
+type FeishuAgent = {
+  key: string; name: string; role: string; icon: string; desc: string; color: string; expertise: string[]
+}
+type FeishuMessage = {
+  id: string; sender: string; sender_type: string; content: string; time: string; agent_key: string | null
+}
+
+function FeishuTab() {
+  const [messages, setMessages] = useState<FeishuMessage[]>([])
+  const [agents, setAgents] = useState<FeishuAgent[]>([])
+  const [input, setInput] = useState('')
+  const [activeAgent, setActiveAgent] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const loadMessages = async () => {
+    try {
+      const res = await fetch('/api/v1/electricity/feishu/messages')
+      const data = await res.json()
+      setMessages(data.messages ?? [])
+    } catch { /* ignore */ }
+  }
+
+  useQuery({
+    queryKey: ['el-feishu-agents'],
+    queryFn: async () => {
+      const res = await fetch('/api/v1/electricity/feishu/agents')
+      const data = await res.json()
+      setAgents(data.agents ?? [])
+      return data
+    },
+  })
+
+  useState(() => { loadMessages() })
+
+  const sendQuestion = async (question?: string, agentKey?: string | null) => {
+    const q = (question ?? input).trim()
+    if (!q || loading) return
+    setLoading(true)
+    setInput('')
+    try {
+      const res = await fetch('/api/v1/electricity/feishu/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q, agent_key: agentKey ?? activeAgent }),
+      })
+      const data = await res.json()
+      if (data.messages) setMessages(data.messages)
+      if (data.agent) setActiveAgent(data.agent.key)
+    } catch { /* ignore */ }
+    setLoading(false)
+  }
+
+  const quickQuestions = [
+    '今天电价多少？', '绿电缺口怎么补？', '需求响应要不要参与？',
+    'PUE怎么优化？', '明天申报策略？', '绿证怎么核销？',
+  ]
+
+  return (
+    <div className="el-tab">
+      <Card>
+        <h3><MessageSquare size={16} /> 算电协同智能体团队（7人）</h3>
+        <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 14px' }}>点击智能体卡片发起提问，或在下方输入框直接提问（系统自动路由到对应专家）</p>
+        <div className="el-agent-grid">
+          {agents.map(a => (
+            <button
+              key={a.key}
+              className={`el-agent-card ${activeAgent === a.key ? 'active' : ''}`}
+              style={{ '--agent-color': a.color } as React.CSSProperties}
+              onClick={() => { setActiveAgent(a.key); sendQuestion('你好，请介绍一下你的职责', a.key) }}
+            >
+              <span className="el-agent-icon">{a.icon}</span>
+              <div>
+                <b>{a.name}</b>
+                <span className="el-agent-role" style={{ color: a.color }}>{a.role}</span>
+                <small>{a.desc}</small>
+              </div>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <div className="el-grid-2">
+        <Card>
+          <h3><MessageSquare size={16} /> 群消息</h3>
+          <div className="el-chat-stream">
+            {messages.map(m => (
+              <div key={m.id} className={`el-chat-msg el-chat-${m.sender_type}`}>
+                <div className="el-chat-meta">
+                  <b>{m.sender}</b><span>{m.time}</span>
+                </div>
+                <div className="el-chat-bubble">{m.content}</div>
+              </div>
+            ))}
+            {loading && <div className="el-chat-msg el-chat-agent"><div className="el-chat-bubble typing">思考中...</div></div>}
+          </div>
+          <div className="el-chat-input">
+            <input
+              type="text"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') sendQuestion() }}
+              placeholder={activeAgent ? `@${agents.find(a => a.key === activeAgent)?.name ?? ''} 提问...` : '输入问题，自动路由到对应智能体...'}
+            />
+            <button onClick={() => sendQuestion()} disabled={loading}><Send size={15} /> 发送</button>
+          </div>
+        </Card>
+
+        <Card>
+          <h3><Zap size={16} /> 快捷提问</h3>
+          <div className="el-quick-list">
+            {quickQuestions.map((q, i) => (
+              <button key={i} className="el-quick-btn" onClick={() => sendQuestion(q)}>{q}</button>
+            ))}
+          </div>
+          <h3 style={{ marginTop: 18 }}><CheckCircle2 size={16} /> 智能体专业领域</h3>
+          <div className="el-expertise-list">
+            {agents.map(a => (
+              <div key={a.key} className="el-expertise">
+                <span className="el-expertise-name" style={{ color: a.color }}>{a.icon} {a.name}</span>
+                <div className="el-expertise-tags">
+                  {a.expertise.map((e, i) => <span key={i} className="el-expertise-tag">{e}</span>)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
 /* ============================ Main Page ============================ */
 export function ElectricityPage() {
   const [tab, setTab] = useState<TabKey>('workbench')
@@ -610,6 +743,7 @@ export function ElectricityPage() {
       {tab === 'green' && <GreenTab />}
       {tab === 'dr' && <DRTab />}
       {tab === 'settlement' && <SettlementTab />}
+      {tab === 'feishu' && <FeishuTab />}
     </main>
   )
 }

@@ -4,6 +4,7 @@ import hmac
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, cast
 
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import select
@@ -405,3 +406,58 @@ async def electricity_workbench() -> dict:
         "daily_report": electricity.WORKBENCH_DAILY_REPORT,
         "logs": electricity.WORKBENCH_LOGS,
     }
+
+
+@router.get("/electricity/feishu/agents")
+async def feishu_agents() -> dict:
+    return {"agents": electricity.FEISHU_AGENTS}
+
+
+@router.get("/electricity/feishu/messages")
+async def feishu_messages() -> dict:
+    return {"messages": electricity.feishu_get_messages()}
+
+
+class _FeishuAskRequest(BaseModel):
+    question: str
+    agent_key: str | None = None
+
+
+@router.post("/electricity/feishu/ask")
+async def feishu_ask(req: _FeishuAskRequest) -> dict:
+    question = req.question.strip()
+    if not question:
+        return {"reply": "请输入您的问题。", "messages": []}
+    # Determine agent: explicit @mention or auto-route by keywords
+    agent_key = req.agent_key
+    if not agent_key:
+        agent_key = _route_question(question)
+    agent = next((a for a in electricity.FEISHU_AGENTS if a["key"] == agent_key), electricity.FEISHU_AGENTS[3])
+    # Save user message
+    electricity.feishu_send_message("我", question, sender_type="user")
+    # Generate and save agent reply
+    reply = electricity.feishu_agent_reply(agent_key, question)
+    electricity.feishu_send_message(agent["name"], reply, sender_type="agent", agent_key=agent_key)
+    return {
+        "agent": agent,
+        "reply": reply,
+        "messages": electricity.feishu_get_messages(),
+    }
+
+
+def _route_question(question: str) -> str:
+    """Auto-route a question to the right agent based on keywords."""
+    routes = [
+        ("policy", ["政策", "42号", "688", "补贴", "试点", "法规", "申报"]),
+        ("green", ["绿电", "绿证", "光伏", "ppa", "直连", "新能源", "风电"]),
+        ("efficiency", ["pue", "液冷", "制冷", "节能", "能效", "空调", "温度"]),
+        ("trading", ["电价", "申报", "现货", "套利", "合约", "交易", "峰谷", "价格"]),
+        ("finance", ["融资", "债券", "reits", "贷款", "碳交易", "ccer", "证券"]),
+        ("compute", ["负荷", "训练", "调度", "算力", "弹性", "削峰", "需求响应", "ai预测"]),
+        ("compliance", ["合规", "消纳", "esg", "核销", "碳足迹", "核算"]),
+    ]
+    q = question.lower()
+    for key, keywords in routes:
+        if any(kw in question or kw in q for kw in keywords):
+            return key
+    return "trading"
