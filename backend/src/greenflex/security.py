@@ -18,6 +18,7 @@ RATE_LIMITS = {
     "/api/v1/chat": 30,
     "/api/v1/concierge/chat": 20,
     "/api/v1/settings/cloud-api": 10,
+    "/api/v1/electricity/feishu/ask": 20,
 }
 BODY_LIMITS = {
     "/api/v1/previews": 128 * 1024,
@@ -26,6 +27,7 @@ BODY_LIMITS = {
     "/api/v1/chat": 256 * 1024,
     "/api/v1/concierge/chat": 32 * 1024,
     "/api/v1/settings/cloud-api": 16 * 1024,
+    "/api/v1/electricity/feishu/ask": 8 * 1024,
 }
 
 
