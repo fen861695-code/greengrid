@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@greengrid/web",
   "version": "0.1.0",
   "private": true,
@@ -42,7 +42,7 @@
     "prettier": "3.8.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.64.0",
-    "vite": "8.1.5",
+    "vite": "8.2.1",
     "vitest": "4.1.10"
   }
 }
