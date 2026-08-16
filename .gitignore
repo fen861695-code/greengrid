@@ -1,0 +1,59 @@
+.env*
+!.env.example
+
+# Runtime data and secrets
+*.db
+*.db-*
+*.sqlite*
+data/uploads/
+data/results/
+artifacts/
+release/
+logs/
+backups/
+telemetry/*.csv*
+runtime/
+
+# Nested project copy / build artifacts
+backend/greenflex/
+
+# Test result artifacts
+backend/e2e_results.json
+backend/test_100_results.json
+
+# Model weights and local runtimes
+models/
+.ollama/
+*.gguf
+*.safetensors
+
+# Python
+.venv/
+.venv-test/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+package-lock.json
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+apps/web/*.d.ts
+apps/web/*.js
+!apps/web/eslint.config.js
+
+# Editors and operating systems
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db

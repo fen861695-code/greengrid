@@ -1,0 +1,93 @@
+// Electricity market API helper (plain fetch, not in OpenAPI schema yet)
+
+const BASE = '/api/v1/electricity'
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(`${BASE}${path}`)
+  if (!res.ok) throw new Error(`Electricity API error: ${res.status}`)
+  return res.json()
+}
+
+export type MarketOverview = {
+  overview: {
+    date: string; province: string
+    day_ahead_avg: number; day_ahead_change: number
+    peak_price: number; valley_price: number; spread: number
+    green_cert_price: number; green_cert_change: number; green_premium: number
+    long_term_price: number; annual_contract_price: number
+  }
+  provinces: Array<{ name: string; da_max: number; da_min: number; rt_max: number; rt_min: number; avg: number }>
+  policies: Array<{ tag: string; tag_color: string; title: string; desc: string; date: string }>
+}
+
+export type PriceData = {
+  daily: { hours: string[]; price: number[]; contract_price: number; price_cap: number; price_floor: number }
+  weekly: { dates: string[]; avg_price: number[]; peak_price: number[]; valley_price: number[] }
+  province_compare: { provinces: string[]; peak: number[]; flat: number[]; valley: number[] }
+  stats: { avg: number; max: number; max_time: string; min: number; min_time: string; spread: number; spread_rate: number; negative_prob: number; contract_vs_spot: number }
+}
+
+export type LoadData = {
+  structure: Array<{ name: string; value: number; color: string; desc: string }>
+  curves: { hours: string[]; original: number[]; optimized: number[]; price: number[] }
+  capacity: { max_reduction: number; reduction_duration: string; response_speed: string; fill_increase: number; flexible_ratio: number }
+  schedule: Array<{ period: string; type: string; price: string; action: string; color: string }>
+}
+
+export type StrategyData = {
+  mix: Array<{ name: string; value: number; price: number; color: string; desc: string }>
+  bidding: { hours: string[]; rigid: number[]; flexible: number[]; price: number[] }
+  revenue: { arbitrage_daily: number; arbitrage_desc: string; dr_monthly: number; dr_desc: string; green_cost_monthly: number; green_desc: string; total_cost_per_kwh: number; baseline_cost_per_kwh: number; saving_rate: number; monthly_saving: number }
+}
+
+export type ContractsData = {
+  contracts: Array<{ name: string; volume: number; price: number; progress: number; type: string; status: string }>
+  progress: { signed: number; target: number; policy_floor: number }
+  trend: { months: string[]; signed: number[]; target: number[] }
+}
+
+export type GreenData = {
+  compliance: { target: number; current: number; gap: number; days_remaining: number; status: string; annual_consumption: number; green_volume: number; target_volume: number }
+  channels: Array<{ name: string; energy_price: number | null; premium: number; cert: string; advantage: string; scenario: string; color: string }>
+  holdings: { months: string[]; signed: number[]; target: number[] }
+  advice: Array<{ priority: string; text: string }>
+}
+
+export type DRData = {
+  capability: { capacity: number; speed: string; duration: string; markets: string[]; flexible_load: string }
+  provinces: Array<{ province: string; peak_comp: number; valley_comp: number | null; speed: string; status: string }>
+  history: Array<{ date: string; type: string; period: string; capacity: number; price: number; revenue: number }>
+}
+
+export type SettlementData = {
+  summary: { total_cost: number; total_volume: number; cost_per_kwh: number; last_month_cost: number; change: number }
+  composition: Array<{ name: string; value: number; color: string }>
+  daily: { dates: string[]; cost: number[]; spot_price: number[] }
+  detail: Array<{ date: string; volume: number; lt_cost: number; spot_cost: number; dev_cost: number; total: number; unit_cost: number }>
+  deviation: { volume: number; cost: number; rate: number; threshold: number; max_daily_rate: number; max_daily_date: string; reason: string; suggestion: string }
+  pnl: Array<{ name: string; value: number; positive: boolean; desc: string }>
+  net_benefit: number
+}
+
+export type WorkbenchData = {
+  tasks: Array<{ id: string; title: string; deadline: string; status: string; priority: string; category: string; description: string; assignee: string; progress: number }>
+  market_status: { date: string; day_ahead_published: boolean; day_ahead_publish_time: string; realtime_running: boolean; current_hour: number; current_price: number; current_load: number; renewable_share: number }
+  alerts: Array<{ level: string; title: string; message: string; time: string }>
+  deviation: { declared: number; actual: number; rate: number; threshold: number; period: string; status: string }
+  summary: { today_cost: number; today_volume: number; today_unit_cost: number; month_cost: number; month_saving: number; green_ratio: number; dr_revenue_month: number }
+  declaration_status: { date: string; volume: number; avg_price: number; estimated_cost: number; estimated_saving: number; status: string; approver: string }
+  daily_report: { date: string; day_ahead_avg: number; peak_price: number; valley_price: number; total_volume: number; total_cost: number; unit_cost: number; arbitrage_gain: number; deviation_cost: number; dr_revenue: number; net_benefit: number; green_ratio: number; summary: string }
+  logs: Array<{ time: string; operator: string; action: string; detail: string; type: string }>
+}
+
+export const electricityApi = {
+  overview: () => get<MarketOverview>('/overview'),
+  price: () => get<PriceData>('/price'),
+  load: () => get<LoadData>('/load'),
+  strategy: () => get<StrategyData>('/strategy'),
+  contracts: () => get<ContractsData>('/contracts'),
+  green: () => get<GreenData>('/green'),
+  demandResponse: () => get<DRData>('/demand-response'),
+  settlement: () => get<SettlementData>('/settlement'),
+  workbench: () => get<WorkbenchData>('/workbench'),
+}

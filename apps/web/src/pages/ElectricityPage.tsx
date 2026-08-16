@@ -1,0 +1,615 @@
+import { useQuery } from '@tanstack/react-query'
+import {
+  AlertTriangle, ArrowDownRight, ArrowUpRight, Battery, Bolt, CalendarClock,
+  CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
+  LineChart as LineIcon, PieChart as PieIcon, PlugZap, Radio,
+  Receipt, ShieldAlert, Timer, TrendingDown, TrendingUp, Zap,
+} from 'lucide-react'
+import {
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend,
+  Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts'
+import { useState } from 'react'
+
+import { PageHeader } from '../components/PageHeader'
+import { electricityApi } from '../api/electricity'
+
+const TABS = [
+  { key: 'workbench', label: '交易工作台', icon: Gauge },
+  { key: 'market', label: '市场总览', icon: Radio },
+  { key: 'price', label: '电价分析', icon: TrendingUp },
+  { key: 'load', label: '负荷调度', icon: Battery },
+  { key: 'strategy', label: '交易策略', icon: LineIcon },
+  { key: 'green', label: '绿电合规', icon: Leaf },
+  { key: 'dr', label: '需求响应', icon: PlugZap },
+  { key: 'settlement', label: '结算对账', icon: Receipt },
+] as const
+
+type TabKey = typeof TABS[number]['key']
+
+function fmt(n: number, d = 0) {
+  return n.toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d })
+}
+function fmtWan(n: number) {
+  return n >= 10000 ? `${(n / 10000).toFixed(1)}万` : fmt(n)
+}
+
+function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <section className={`el-card ${className}`}>{children}</section>
+}
+
+function StatCard({ icon: Icon, label, value, sub, color = '#00d4ff' }: {
+  icon: React.ElementType; label: string; value: string; sub?: string; color?: string
+}) {
+  return (
+    <div className="el-stat">
+      <div className="el-stat-icon" style={{ background: `${color}1a`, color }}><Icon size={18} /></div>
+      <div className="el-stat-body">
+        <span className="el-stat-label">{label}</span>
+        <span className="el-stat-value">{value}</span>
+        {sub && <span className="el-stat-sub">{sub}</span>}
+      </div>
+    </div>
+  )
+}
+
+function Loading() {
+  return <div className="el-loading"><span className="spinner" /> 加载电力市场数据...</div>
+}
+
+/* ============================ Workbench ============================ */
+function WorkbenchTab() {
+  const { data, isLoading } = useQuery({ queryKey: ['el-workbench'], queryFn: electricityApi.workbench })
+  if (isLoading || !data) return <Loading />
+  const s = data.summary
+  const ms = data.market_status
+  return (
+    <div className="el-tab">
+      <div className="el-stat-grid">
+        <StatCard icon={CircleDollarSign} label="今日电费" value={`¥${fmtWan(s.today_cost)}`} sub={`${fmt(s.today_volume / 10000, 1)}万kWh · ${s.today_unit_cost.toFixed(3)}元/度`} color="#00d4ff" />
+        <StatCard icon={TrendingDown} label="本月优化收益" value={`¥${fmtWan(s.month_saving)}`} sub="峰谷套利+需求响应+合约对冲" color="#10b981" />
+        <StatCard icon={Leaf} label="绿电消纳比重" value={`${s.green_ratio}%`} sub="目标30% · 缺口7.5pp" color="#8b5cf6" />
+        <StatCard icon={Bolt} label="需求响应月收益" value={`¥${fmtWan(s.dr_revenue_month)}`} sub="今年已参与5次" color="#f59e0b" />
+      </div>
+
+      <div className="el-grid-2">
+        <Card>
+          <h3><Clock size={16} /> 实时市场状态</h3>
+          <div className="el-market-status">
+            <div className="el-status-row"><span>当前时段</span><b>{ms.current_hour}:00</b></div>
+            <div className="el-status-row"><span>实时电价</span><b className="price-up">{ms.current_price.toFixed(3)} 元/kWh</b></div>
+            <div className="el-status-row"><span>当前负荷</span><b>{ms.current_load} MW</b></div>
+            <div className="el-status-row"><span>新能源占比</span><b>{ms.renewable_share}%</b></div>
+            <div className="el-status-row"><span>日前出清</span><b className="ok">{ms.day_ahead_published ? '已发布' : '未发布'}</b></div>
+            <div className="el-status-row"><span>实时市场</span><b className="ok">{ms.realtime_running ? '运行中' : '已收盘'}</b></div>
+          </div>
+        </Card>
+        <Card>
+          <h3><AlertTriangle size={16} /> 告警与待办</h3>
+          <div className="el-alert-list">
+            {data.alerts.map((a, i) => (
+              <div key={i} className={`el-alert el-alert-${a.level}`}>
+                <div className="el-alert-head">
+                  {a.level === 'danger' ? <ShieldAlert size={14} /> : a.level === 'warning' ? <AlertTriangle size={14} /> : <Radio size={14} />}
+                  <b>{a.title}</b><span>{a.time}</span>
+                </div>
+                <p>{a.message}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      <Card>
+        <h3><FileText size={16} /> 今日待办任务</h3>
+        <div className="el-task-list">
+          {data.tasks.map(t => (
+            <div key={t.id} className={`el-task el-task-${t.priority}`}>
+              <div className="el-task-head">
+                <span className="el-task-cat">{t.category}</span>
+                <b>{t.title}</b>
+                <span className={`el-task-badge el-task-badge-${t.status}`}>{t.status === 'urgent' ? '紧急' : '待处理'}</span>
+              </div>
+              <p>{t.description}</p>
+              <div className="el-task-meta">
+                <span><CalendarClock size={12} /> {t.deadline}</span>
+                <span>负责人：{t.assignee}</span>
+                <span>进度 {t.progress}%</span>
+              </div>
+              <div className="el-progress"><div style={{ width: `${t.progress}%` }} /></div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card>
+        <h3><Receipt size={16} /> 昨日交易日报（{data.daily_report.date}）</h3>
+        <div className="el-report">
+          <p className="el-report-summary">{data.daily_report.summary}</p>
+          <div className="el-report-grid">
+            <div><span>日前均价</span><b>{data.daily_report.day_ahead_avg} 元</b></div>
+            <div><span>峰/谷</span><b>{data.daily_report.peak_price} / {data.daily_report.valley_price}</b></div>
+            <div><span>用电量</span><b>{fmt(data.daily_report.total_volume / 10000, 1)}万kWh</b></div>
+            <div><span>套利收益</span><b className="ok">+¥{fmt(data.daily_report.arbitrage_gain)}</b></div>
+            <div><span>偏差费用</span><b className="price-down">-¥{fmt(data.daily_report.deviation_cost)}</b></div>
+            <div><span>净收益</span><b className="ok">+¥{fmt(data.daily_report.net_benefit)}</b></div>
+          </div>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+/* ============================ Market ============================ */
+function MarketTab() {
+  const { data, isLoading } = useQuery({ queryKey: ['el-overview'], queryFn: electricityApi.overview })
+  if (isLoading || !data) return <Loading />
+  const o = data.overview
+  return (
+    <div className="el-tab">
+      <div className="el-stat-grid">
+        <StatCard icon={TrendingUp} label="日前均价" value={`${o.day_ahead_avg} 元/kWh`} sub={`较昨日 ${o.day_ahead_change}%`} color="#00d4ff" />
+        <StatCard icon={ArrowUpRight} label="最高电价" value={`${o.peak_price} 元`} sub="18:00 晚高峰" color="#ef4444" />
+        <StatCard icon={ArrowDownRight} label="最低电价" value={`${o.valley_price} 元`} sub="12:00 光伏大发" color="#10b981" />
+        <StatCard icon={Leaf} label="绿证价格" value={`${o.green_cert_price} 元/张`} sub={`环境溢价 ${o.green_premium} 元/度`} color="#8b5cf6" />
+      </div>
+
+      <Card>
+        <h3><Radio size={16} /> 八省现货市场对比（元/kWh）</h3>
+        <ResponsiveContainer width="100%" height={320}>
+          <BarChart data={data.provinces.map(p => ({ name: p.name, 最高: p.da_max, 最低: p.da_min, 均价: p.avg }))}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+            <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
+            <YAxis stroke="#94a3b8" fontSize={12} />
+            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <Legend />
+            <Bar dataKey="最高" fill="#ef4444" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="均价" fill="#00d4ff" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="最低" fill="#10b981" radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card>
+        <h3><FileText size={16} /> 政策动态</h3>
+        <div className="el-policy-list">
+          {data.policies.map((p, i) => (
+            <div key={i} className="el-policy">
+              <span className="el-policy-tag" style={{ background: `${p.tag_color}20`, color: p.tag_color }}>{p.tag}</span>
+              <div>
+                <b>{p.title}</b>
+                <p>{p.desc}</p>
+                <span className="el-policy-date">{p.date}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+/* ============================ Price ============================ */
+function PriceTab() {
+  const { data, isLoading } = useQuery({ queryKey: ['el-price'], queryFn: electricityApi.price })
+  if (isLoading || !data) return <Loading />
+  const st = data.stats
+  const chartData = data.daily.hours.map((h, i) => ({
+    hour: h, 电价: data.daily.price[i], 合约价: data.daily.contract_price,
+  }))
+  const weeklyData = data.weekly.dates.map((d, i) => ({
+    date: d, 均价: data.weekly.avg_price[i], 最高: data.weekly.peak_price[i], 最低: data.weekly.valley_price[i],
+  }))
+  return (
+    <div className="el-tab">
+      <div className="el-stat-grid">
+        <StatCard icon={TrendingUp} label="日均电价" value={`${st.avg} 元`} sub={`峰谷价差 ${st.spread} 元`} color="#00d4ff" />
+        <StatCard icon={ArrowUpRight} label="最高" value={`${st.max} 元`} sub={st.max_time} color="#ef4444" />
+        <StatCard icon={ArrowDownRight} label="最低" value={`${st.min} 元`} sub={st.min_time} color="#10b981" />
+        <StatCard icon={PieIcon} label="峰谷价差率" value={`${st.spread_rate}%`} sub={`负电价概率 ${st.negative_prob}%`} color="#f59e0b" />
+      </div>
+
+      <Card>
+        <h3><LineIcon size={16} /> 24小时日前现货价格曲线</h3>
+        <ResponsiveContainer width="100%" height={320}>
+          <AreaChart data={chartData}>
+            <defs>
+              <linearGradient id="priceGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#00d4ff" stopOpacity={0.4} />
+                <stop offset="100%" stopColor="#00d4ff" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+            <XAxis dataKey="hour" stroke="#94a3b8" fontSize={11} />
+            <YAxis stroke="#94a3b8" fontSize={12} domain={[0, 1]} />
+            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} formatter={(v: number) => `${v.toFixed(3)} 元/kWh`} />
+            <Area type="monotone" dataKey="电价" stroke="#00d4ff" strokeWidth={2} fill="url(#priceGrad)" />
+            <Line type="monotone" dataKey="合约价" stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="5 5" dot={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card>
+        <h3><LineIcon size={16} /> 近7天电价走势</h3>
+        <ResponsiveContainer width="100%" height={280}>
+          <LineChart data={weeklyData}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+            <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} />
+            <YAxis stroke="#94a3b8" fontSize={12} />
+            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <Legend />
+            <Line type="monotone" dataKey="最高" stroke="#ef4444" strokeWidth={2} dot={{ r: 3 }} />
+            <Line type="monotone" dataKey="均价" stroke="#00d4ff" strokeWidth={2} dot={{ r: 3 }} />
+            <Line type="monotone" dataKey="最低" stroke="#10b981" strokeWidth={2} dot={{ r: 3 }} />
+          </LineChart>
+        </ResponsiveContainer>
+      </Card>
+    </div>
+  )
+}
+
+/* ============================ Load ============================ */
+function LoadTab() {
+  const { data, isLoading } = useQuery({ queryKey: ['el-load'], queryFn: electricityApi.load })
+  if (isLoading || !data) return <Loading />
+  const curveData = data.curves.hours.map((h, i) => ({
+    hour: h, 原始负荷: data.curves.original[i], 优化负荷: data.curves.optimized[i], 电价: data.curves.price[i],
+  }))
+  return (
+    <div className="el-tab">
+      <div className="el-stat-grid">
+        <StatCard icon={Battery} label="总额定容量" value="100 MW" sub="AI数据中心" color="#00d4ff" />
+        <StatCard icon={TrendingDown} label="最大可压减" value={`${data.capacity.max_reduction} MW`} sub={`响应${data.capacity.response_speed}`} color="#ef4444" />
+        <StatCard icon={TrendingUp} label="填谷可增" value={`${data.capacity.fill_increase} MW`} sub="光伏低谷时段" color="#10b981" />
+        <StatCard icon={Gauge} label="弹性占比" value={`${data.capacity.flexible_ratio}%`} sub="训练+批处理+制冷调节" color="#8b5cf6" />
+      </div>
+
+      <div className="el-grid-2">
+        <Card>
+          <h3><PieIcon size={16} /> 负荷结构</h3>
+          <ResponsiveContainer width="100%" height={260}>
+            <PieChart>
+              <Pie data={data.structure} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e: { name: string; value: number }) => `${e.name} ${e.value}MW`}>
+                {data.structure.map((s, i) => <Cell key={i} fill={s.color} />)}
+              </Pie>
+              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            </PieChart>
+          </ResponsiveContainer>
+        </Card>
+        <Card>
+          <h3><Timer size={16} /> 分时段调度建议</h3>
+          <div className="el-schedule-list">
+            {data.schedule.map((s, i) => (
+              <div key={i} className="el-schedule" style={{ borderLeftColor: s.color }}>
+                <div className="el-schedule-head">
+                  <b>{s.period}</b><span style={{ color: s.color }}>{s.price} 元</span>
+                </div>
+                <p>{s.action}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      <Card>
+        <h3><LineIcon size={16} /> 算电协同优化前后负荷对比</h3>
+        <ResponsiveContainer width="100%" height={320}>
+          <AreaChart data={curveData}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+            <XAxis dataKey="hour" stroke="#94a3b8" fontSize={11} />
+            <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} domain={[50, 115]} />
+            <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" fontSize={12} domain={[0, 1]} />
+            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <Legend />
+            <Area yAxisId="left" type="monotone" dataKey="原始负荷" stroke="#64748b" fill="#64748b30" strokeWidth={2} />
+            <Area yAxisId="left" type="monotone" dataKey="优化负荷" stroke="#00d4ff" fill="#00d4ff20" strokeWidth={2} />
+            <Line yAxisId="right" type="monotone" dataKey="电价" stroke="#f59e0b" strokeWidth={1.5} dot={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </Card>
+    </div>
+  )
+}
+
+/* ============================ Strategy ============================ */
+function StrategyTab() {
+  const { data, isLoading } = useQuery({ queryKey: ['el-strategy'], queryFn: electricityApi.strategy })
+  if (isLoading || !data) return <Loading />
+  const r = data.revenue
+  const bidData = data.bidding.hours.map((h, i) => ({
+    hour: h, 刚性: data.bidding.rigid[i], 弹性: data.bidding.flexible[i], 电价: data.bidding.price[i],
+  }))
+  return (
+    <div className="el-tab">
+      <div className="el-stat-grid">
+        <StatCard icon={CircleDollarSign} label="综合度电成本" value={`${r.total_cost_per_kwh} 元`} sub={`基准 ${r.baseline_cost_per_kwh} 元`} color="#00d4ff" />
+        <StatCard icon={TrendingDown} label="节省比例" value={`${r.saving_rate}%`} sub={`月省 ¥${fmtWan(r.monthly_saving)}`} color="#10b981" />
+        <StatCard icon={Bolt} label="日峰谷套利" value={`¥${fmtWan(r.arbitrage_daily)}`} sub={r.arbitrage_desc} color="#f59e0b" />
+        <StatCard icon={PlugZap} label="月需求响应" value={`¥${fmtWan(r.dr_monthly)}`} sub={r.dr_desc} color="#8b5cf6" />
+      </div>
+
+      <div className="el-grid-2">
+        <Card>
+          <h3><PieIcon size={16} /> 购电结构</h3>
+          <ResponsiveContainer width="100%" height={260}>
+            <PieChart>
+              <Pie data={data.mix} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e: { name: string; value: number }) => `${e.name} ${e.value}%`}>
+                {data.mix.map((m, i) => <Cell key={i} fill={m.color} />)}
+              </Pie>
+              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} formatter={(v: number, n: string) => {
+                const item = data.mix.find(m => m.name === n)
+                return [`${v}% · ${item?.price} 元/kWh`, n]
+              }} />
+            </PieChart>
+          </ResponsiveContainer>
+        </Card>
+        <Card>
+          <h3><FileText size={16} /> 各渠道购电详情</h3>
+          <div className="el-mix-list">
+            {data.mix.map((m, i) => (
+              <div key={i} className="el-mix-item">
+                <span className="el-mix-dot" style={{ background: m.color }} />
+                <b>{m.name}</b>
+                <span>{m.value}%</span>
+                <span>{m.price} 元/度</span>
+                <small>{m.desc}</small>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      <Card>
+        <h3><LineIcon size={16} /> 日前申报策略（96点负荷曲线）</h3>
+        <ResponsiveContainer width="100%" height={320}>
+          <BarChart data={bidData}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+            <XAxis dataKey="hour" stroke="#94a3b8" fontSize={11} />
+            <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
+            <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" fontSize={12} domain={[0, 1]} />
+            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <Legend />
+            <Bar yAxisId="left" dataKey="刚性" stackId="a" fill="#00d4ff" />
+            <Bar yAxisId="left" dataKey="弹性" stackId="a" fill="#ff6b35" />
+            <Line yAxisId="right" type="monotone" dataKey="电价" stroke="#f59e0b" strokeWidth={2} dot={false} />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+    </div>
+  )
+}
+
+/* ============================ Green ============================ */
+function GreenTab() {
+  const { data, isLoading } = useQuery({ queryKey: ['el-green'], queryFn: electricityApi.green })
+  if (isLoading || !data) return <Loading />
+  const c = data.compliance
+  const holdingData = data.holdings.months.map((m, i) => ({
+    month: m, 已签约: data.holdings.signed[i], 目标: data.holdings.target[i],
+  }))
+  const priorityColor: Record<string, string> = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
+  return (
+    <div className="el-tab">
+      <div className="el-stat-grid">
+        <StatCard icon={Leaf} label="消纳目标" value={`${c.target}%`} sub="42号令要求" color="#10b981" />
+        <StatCard icon={Gauge} label="当前进度" value={`${c.current}%`} sub={`缺口 ${c.gap}pp`} color="#00d4ff" />
+        <StatCard icon={AlertTriangle} label="合规状态" value={c.status} sub={`距年底 ${c.days_remaining} 天`} color="#ef4444" />
+        <StatCard icon={Battery} label="已签约绿电" value={`${fmt(c.green_volume)} 万kWh`} sub={`目标 ${fmt(c.target_volume)} 万kWh`} color="#8b5cf6" />
+      </div>
+
+      <Card>
+        <h3><LineIcon size={16} /> 月度绿电持仓 vs 目标（万kWh）</h3>
+        <ResponsiveContainer width="100%" height={280}>
+          <BarChart data={holdingData}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+            <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
+            <YAxis stroke="#94a3b8" fontSize={12} />
+            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <Legend />
+            <Bar dataKey="已签约" fill="#10b981" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="目标" fill="#64748b" radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <div className="el-grid-2">
+        <Card>
+          <h3><PlugZap size={16} /> 绿电采购渠道对比</h3>
+          <div className="el-channel-list">
+            {data.channels.map((ch, i) => (
+              <div key={i} className="el-channel">
+                <div className="el-channel-head">
+                  <span className="el-channel-dot" style={{ background: ch.color }} />
+                  <b>{ch.name}</b>
+                  <span className="el-channel-price">{ch.energy_price ? `${ch.energy_price} 元/度` : `绿证 ${ch.premium} 元/张`}</span>
+                </div>
+                <div className="el-channel-meta">
+                  <span>溢价：{typeof ch.premium === 'number' && ch.energy_price ? `${ch.premium} 元/度` : '—'}</span>
+                  <span>绿证：{ch.cert}</span>
+                </div>
+                <p>{ch.advantage} · 适用：{ch.scenario}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card>
+          <h3><ShieldAlert size={16} /> 合规建议</h3>
+          <div className="el-advice-list">
+            {data.advice.map((a, i) => (
+              <div key={i} className="el-advice" style={{ borderLeftColor: priorityColor[a.priority] }}>
+                <b>{a.priority === 'high' ? '紧急' : a.priority === 'medium' ? '重要' : '长期'}</b>
+                <p>{a.text}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+/* ============================ Demand Response ============================ */
+function DRTab() {
+  const { data, isLoading } = useQuery({ queryKey: ['el-dr'], queryFn: electricityApi.demandResponse })
+  if (isLoading || !data) return <Loading />
+  const cap = data.capability
+  const totalRevenue = data.history.reduce((s, h) => s + h.revenue, 0)
+  return (
+    <div className="el-tab">
+      <div className="el-stat-grid">
+        <StatCard icon={PlugZap} label="可申报容量" value={`${cap.capacity} MW`} sub={cap.flexible_load} color="#00d4ff" />
+        <StatCard icon={Timer} label="响应速度" value={cap.speed} sub={`持续 ${cap.duration}`} color="#f59e0b" />
+        <StatCard icon={CircleDollarSign} label="广东削峰补偿" value="2.7 元/kWh" sub="填谷 0.298 元/kWh" color="#10b981" />
+        <StatCard icon={TrendingUp} label="近期累计收益" value={`¥${fmtWan(totalRevenue)}`} sub={`${data.history.length} 次响应`} color="#8b5cf6" />
+      </div>
+
+      <Card>
+        <h3><Radio size={16} /> 各省市需求响应补偿对比</h3>
+        <div className="el-table-wrap">
+          <table className="el-table">
+            <thead><tr><th>省市</th><th>削峰补偿（元/kWh）</th><th>填谷补偿</th><th>响应速度</th><th>状态</th></tr></thead>
+            <tbody>
+              {data.provinces.map((p, i) => (
+                <tr key={i}>
+                  <td><b>{p.province}</b></td>
+                  <td className="price-up">{p.peak_comp} 元</td>
+                  <td>{p.valley_comp ? `${p.valley_comp} 元` : '—'}</td>
+                  <td>{p.speed}</td>
+                  <td><span className="el-dot-ok" />{p.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card>
+        <h3><Receipt size={16} /> 历史响应记录</h3>
+        <div className="el-table-wrap">
+          <table className="el-table">
+            <thead><tr><th>日期</th><th>类型</th><th>时段</th><th>容量(MW)</th><th>补偿(元/kWh)</th><th>收益</th></tr></thead>
+            <tbody>
+              {data.history.map((h, i) => (
+                <tr key={i}>
+                  <td>{h.date}</td>
+                  <td><span className={`el-badge ${h.type === '削峰' ? 'el-badge-red' : 'el-badge-green'}`}>{h.type}</span></td>
+                  <td>{h.period}</td>
+                  <td>{h.capacity}</td>
+                  <td>{h.price}</td>
+                  <td className="ok">¥{fmt(h.revenue)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+/* ============================ Settlement ============================ */
+function SettlementTab() {
+  const { data, isLoading } = useQuery({ queryKey: ['el-settlement'], queryFn: electricityApi.settlement })
+  if (isLoading || !data) return <Loading />
+  const s = data.summary
+  const dailyData = data.daily.dates.map((d, i) => ({
+    date: d, 电费: data.daily.cost[i], 现货均价: data.daily.spot_price[i],
+  }))
+  return (
+    <div className="el-tab">
+      <div className="el-stat-grid">
+        <StatCard icon={CircleDollarSign} label="月度总电费" value={`¥${fmtWan(s.total_cost)}`} sub={`${fmt(s.total_volume / 10000, 0)}万kWh`} color="#00d4ff" />
+        <StatCard icon={Gauge} label="度电成本" value={`${s.cost_per_kwh} 元`} sub={`较上月 ${s.change}%`} color="#10b981" />
+        <StatCard icon={TrendingDown} label="净优化收益" value={`¥${fmtWan(data.net_benefit)}`} sub="合约对冲+套利+需求响应" color="#8b5cf6" />
+        <StatCard icon={AlertTriangle} label="偏差率" value={`${data.deviation.rate}%`} sub={`阈值 ${data.deviation.threshold}%`} color="#f59e0b" />
+      </div>
+
+      <div className="el-grid-2">
+        <Card>
+          <h3><PieIcon size={16} /> 电费构成（万元）</h3>
+          <ResponsiveContainer width="100%" height={280}>
+            <PieChart>
+              <Pie data={data.composition.filter(c => c.value > 0)} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e: { name: string; value: number }) => `${e.name.slice(0, 4)} ${e.value}`}>
+                {data.composition.map((c, i) => <Cell key={i} fill={c.color} />)}
+              </Pie>
+              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            </PieChart>
+          </ResponsiveContainer>
+        </Card>
+        <Card>
+          <h3><TrendingUp size={16} /> 盈亏归因</h3>
+          <div className="el-pnl-list">
+            {data.pnl.map((p, i) => (
+              <div key={i} className="el-pnl">
+                <span>{p.name}</span>
+                <b className={p.positive ? 'ok' : 'price-down'}>
+                  {p.positive ? '+' : ''}¥{fmtWan(Math.abs(p.value))}
+                </b>
+                <small>{p.desc}</small>
+              </div>
+            ))}
+            <div className="el-pnl-total">
+              <span>净收益合计</span>
+              <b className="ok">+¥{fmtWan(data.net_benefit)}</b>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <Card>
+        <h3><LineIcon size={16} /> 8月日清分电费与现货均价</h3>
+        <ResponsiveContainer width="100%" height={280}>
+          <BarChart data={dailyData}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+            <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
+            <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
+            <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" fontSize={12} domain={[0.2, 0.6]} />
+            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <Legend />
+            <Bar yAxisId="left" dataKey="电费" fill="#00d4ff" radius={[4, 4, 0, 0]} />
+            <Line yAxisId="right" type="monotone" dataKey="现货均价" stroke="#f59e0b" strokeWidth={2} dot={{ r: 3 }} />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card>
+        <h3><AlertTriangle size={16} /> 偏差分析</h3>
+        <div className="el-deviation">
+          <p><b>原因：</b>{data.deviation.reason}</p>
+          <p><b>建议：</b>{data.deviation.suggestion}</p>
+          <p><b>最大单日偏差：</b>{data.deviation.max_daily_date} 达 {data.deviation.max_daily_rate}%（偏差费用 ¥{fmt(data.deviation.cost)}）</p>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+/* ============================ Main Page ============================ */
+export function ElectricityPage() {
+  const [tab, setTab] = useState<TabKey>('workbench')
+  return (
+    <main className="page electricity-page">
+      <PageHeader
+        eyebrow="电力交易"
+        title="AI 数据中心电力交易决策"
+        description="融合广东电力现货市场行情、负荷调度、绿电合规、需求响应与结算对账，为 100MW AI 数据中心提供全链路交易决策支持。"
+        actions={<span className="el-provenance">数据基准：2026年8月广东现货市场模拟</span>}
+      />
+      <div className="el-tabs">
+        {TABS.map(t => (
+          <button key={t.key} className={`el-tab-btn ${tab === t.key ? 'active' : ''}`} onClick={() => setTab(t.key)}>
+            <t.icon size={15} /> {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'workbench' && <WorkbenchTab />}
+      {tab === 'market' && <MarketTab />}
+      {tab === 'price' && <PriceTab />}
+      {tab === 'load' && <LoadTab />}
+      {tab === 'strategy' && <StrategyTab />}
+      {tab === 'green' && <GreenTab />}
+      {tab === 'dr' && <DRTab />}
+      {tab === 'settlement' && <SettlementTab />}
+    </main>
+  )
+}
