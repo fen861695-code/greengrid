@@ -629,7 +629,7 @@ function FeishuTab() {
       const res = await fetch('/api/v1/electricity/feishu/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, agent_key: agentKey ?? activeAgent }),
+        body: JSON.stringify({ question: q, agent_key: agentKey ?? null }),
       })
       const data = await res.json()
       if (data.messages) setMessages(data.messages)

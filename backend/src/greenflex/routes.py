@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import hmac
 from datetime import UTC, datetime, timedelta
@@ -446,18 +446,25 @@ async def feishu_ask(req: _FeishuAskRequest) -> dict:
 
 
 def _route_question(question: str) -> str:
-    """Auto-route a question to the right agent based on keywords."""
+    """Auto-route a question to the right agent based on keyword scoring."""
     routes = [
-        ("policy", ["政策", "42号", "688", "补贴", "试点", "法规", "申报"]),
-        ("green", ["绿电", "绿证", "光伏", "ppa", "直连", "新能源", "风电"]),
-        ("efficiency", ["pue", "液冷", "制冷", "节能", "能效", "空调", "温度"]),
-        ("trading", ["电价", "申报", "现货", "套利", "合约", "交易", "峰谷", "价格"]),
-        ("finance", ["融资", "债券", "reits", "贷款", "碳交易", "ccer", "证券"]),
-        ("compute", ["负荷", "训练", "调度", "算力", "弹性", "削峰", "需求响应", "ai预测"]),
-        ("compliance", ["合规", "消纳", "esg", "核销", "碳足迹", "核算"]),
+        ("policy", ["政策", "42号", "688", "补贴", "试点", "法规", "奖励", "红头文件"]),
+        ("green", ["绿电", "绿证", "光伏", "ppa", "直连", "新能源", "风电", "分布式", "自发自用", "采购", "补购", "渠道"]),
+        ("efficiency", ["pue", "液冷", "制冷", "节能", "能效", "空调", "温度", "高温", "冷板", "浸没", "散热"]),
+        ("trading", ["电价", "日前", "现货", "套利", "合约", "峰谷", "价格", "行情", "申报策略", "购电", "长协", "竞价", "96点", "曲线", "比例", "结构"]),
+        ("finance", ["融资", "债券", "reits", "贷款", "碳交易", "ccer", "证券", "碳资产", "碳市场"]),
+        ("compute", ["负荷", "训练", "调度", "算力", "弹性", "削峰", "需求响应", "ai预测", "集群", "迁移", "压减", "任务编排", "新增", "扩容", "上线"]),
+        ("compliance", ["合规", "消纳", "esg", "核销", "碳足迹", "核算", "缺口", "披露"]),
     ]
     q = question.lower()
+    scores: dict[str, int] = {}
     for key, keywords in routes:
-        if any(kw in question or kw in q for kw in keywords):
-            return key
+        score = 0
+        for kw in keywords:
+            if kw in question or kw in q:
+                score += 2 if len(kw) >= 3 else 1
+        if score:
+            scores[key] = score
+    if scores:
+        return max(scores, key=scores.get)
     return "trading"
