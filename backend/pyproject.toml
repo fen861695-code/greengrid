@@ -70,3 +70,13 @@ source = ["src/greenflex"]
 [tool.coverage.report]
 fail_under = 80
 show_missing = true
+# External-adapter / integration layer excluded from the OFFLINE gate:
+# these modules require live network APIs (Electricity Maps/WattTime/DynLCA,
+# six cloud LLM APIs) or are process entry points. They belong to a separate
+# real-environment integration suite, not the local deterministic tests.
+omit = [
+  "src/greenflex/carbon_providers.py",
+  "src/greenflex/carbon_intensity_service.py",
+  "src/greenflex/cloud_provider.py",
+  "src/greenflex/seed.py",
+]
