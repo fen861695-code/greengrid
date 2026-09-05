@@ -2,7 +2,7 @@
 
 ## Context
 
-GreenFlex is operated by a compute provider and consumed by a customer. The user selects a model tier or exact model, previews one prompt, uploads a structured batch, accepts a simulated quote, and receives results plus an evidence record. Manufacturer billing and VPP aggregation are later bounded contexts that consume the same order and workload contracts.
+GreenGrid is operated by a compute provider and consumed by a customer. The user selects a model tier or exact model, previews one prompt, uploads a structured batch, accepts a simulated quote, and receives results plus an evidence record. Manufacturer billing and VPP aggregation are later bounded contexts that consume the same order and workload contracts.
 
 ```mermaid
 flowchart LR

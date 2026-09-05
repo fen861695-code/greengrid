@@ -34,7 +34,7 @@
 
 GreenGrid merges two systems into a closed loop of **"picking the right model + picking the right time to run it"**:
 
-1. **GreenFlex Inference Router** — recommends the optimal AI model (local/cloud) based on task type, budget, latency, and carbon signals. Supports batch orders, cost comparison, and carbon tracking.
+1. **GreenGrid Inference Router** — recommends the optimal AI model (local/cloud) based on task type, budget, latency, and carbon signals. Supports batch orders, cost comparison, and carbon tracking.
 2. **SuanDianTong Electricity Trading** — a spot-market decision system for AI data centers covering market monitoring, price analysis, load scheduling, trading strategy, green power compliance, demand response, and settlement.
 
 **Core value**: Run training when electricity is cheap, curtail flexible load during peaks; check carbon when picking models, check green ratio when buying power. One platform optimizes both **compute cost** and **electricity cost**.
@@ -154,8 +154,8 @@ Upload CSV or paste JSON for batch task submission with auto-routing.
 
 ### Requirements
 
-- Python 3.11+
-- Node.js 18+
+- Python 3.13+
+- Node.js 20+ (24.18 verified)
 - No GPU or Ollama required
 
 ### Installation
@@ -437,7 +437,7 @@ Start the backend and visit http://127.0.0.1:8000/docs for interactive Swagger U
 
 | Layer | Technology | Version |
 |-------|-----------|---------|
-| Backend | Python + FastAPI | 3.11+ / 0.139 |
+| Backend | Python + FastAPI | 3.13 / 0.139 |
 | ORM | SQLAlchemy | 2.0 |
 | Database | SQLite (dev) | — |
 | Frontend | React + TypeScript | 19 / 5.9 |
@@ -445,7 +445,7 @@ Start the backend and visit http://127.0.0.1:8000/docs for interactive Swagger U
 | Charts | Recharts | 3.9 |
 | Data fetching | TanStack Query + openapi-fetch | 5.10 / 0.15 |
 | AI | OpenAI-compatible API (function-calling) | — |
-| Testing | pytest + vitest | 238 backend tests |
+| Quality gates | ruff + mypy(strict) + pytest + tsc + vitest | 268 backend / 10 frontend tests |
 
 ---
 
@@ -459,10 +459,10 @@ set PYTHONPATH=src
 
 # Frontend type check
 cd apps/web
-npx tsc --noEmit
+npx tsc -b
 
-# Frontend tests
-npm run test
+# Frontend tests (single run)
+npx vitest run
 ```
 
 ---

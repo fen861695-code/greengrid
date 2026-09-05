@@ -1,320 +1,144 @@
-# GreenFlex 项目记忆文档
+# GreenGrid 项目记忆文档
 
-> 本文档记录 GreenFlex 项目的核心设计、已完成修改、待办事项和关键路径。
-> 新会话/新窗口读取本文档即可快速恢复项目上下文。
-> 最后更新：2026-08-14
+> 新会话/新窗口读取本文档即可快速恢复项目上下文。代码现状一律以 `D:\GreenGrid` 实际文件为准。
+> 最后更新：2026-09-05
 
 ---
 
 ## 一、项目基本信息
 
-- **项目名称**：GreenFlex — 本地绿色文本推理订单平台
-- **版本**：v0.1.0（单租户、无登录、无支付的本地 MVP）
-- **项目路径**：`/home/user/.super_doubao/super-doubao-runtime/workspace/greenflex/`
-- **用户身份**：2026 AI 先锋未来人才大赛 参赛选手
-- **API 默认只监听 `127.0.0.1`，不得直接暴露公网**
+- **项目名称**：GreenGrid — 绿色算力 × 电力协同平台（AI 推理路由 + 电力交易决策 + 合规凭证）
+- **参赛**：2026 AI 先锋未来人才大赛（队名 Fen minutes），40 强项目，飞书方案文档见 git remote/README
+- **正式项目根**：`D:\GreenGrid`（唯一工作副本；其余历史副本已归档到各自同盘 `_archive/`）
+- **仓库**：https://github.com/fen861695-code/greengrid（前身 suan-diantong / greenflex）
+- **形态**：单租户本地 MVP，无登录无支付；后端单端口同时托管 API 与前端构建产物
+- **API 默认只监听 127.0.0.1，不得直接暴露公网**
+- **Python 包名仍为 `greenflex`**（pyproject name=greengrid）；枚举值 `greenflex.*`、C2PA assertion label、默认 HMAC 占位串等**协议标识刻意保留**，不要改
 
-### 技术栈
-- 前端：React + TypeScript
-- 后端：FastAPI 模块化单体 + 持久化 Worker + SQLite WAL
-- 推理：Ollama + Qwen2.5（本地模型）
-- 遥测：NVIDIA nvidia-smi（GPU 能耗）
+### 技术栈（实际版本，以 lock 文件为准）
 
-### 核心文档
-- `README.md` — 项目说明、产品工作流、数据真实边界
-- `ARCHITECTURE.md` — 架构图、容器边界、领域模块、GreenRouter 说明
-- `AGENTS.md` — 编码代理规则（10 条，必须遵守）
+- 后端：Python 3.13（`>=3.13,<3.14`）、FastAPI 0.139、SQLAlchemy 2.0（async）、Pydantic 2.13、SQLite WAL
+- 前端：React 19.2、TypeScript 5.9、Vite 8、react-router-dom 7、TanStack Query 5.10、openapi-fetch 0.15、Recharts 3.9（**不是 ECharts**）、lucide-react；包管理 pnpm（npx 也可用）；Node 24（.nvmrc）
+- 推理：默认 `SimulatedInferenceProvider`（无需 GPU/Ollama/Key），可选 6 家 OpenAI 兼容云 API
+- 类型来源：后端 OpenAPI 导出 → `apps/web/src/api/schema.d.ts`（openapi-typescript 生成，勿手改）
 
 ---
 
-## 二、产品工作流
+## 二、目录与模块地图
 
-1. 工作台输入单条文本，选择经济/标准/高质量档位并获取报价
-2. 模型试跑页顺序比较已安装模型的输出、Token、延迟与 GPU 能耗
-3. 上传 UTF-8 CSV/JSONL 批量任务，选择立即或截止时间前弹性执行
-4. 查看订单逐项结果、实际仿真账单、能源记录并下载结果
-5. 查看 Token Passport 的输入/输出哈希、模型、用量、能耗、碳排和声明边界
+### 后端 `backend/src/greenflex/`
 
----
-
-## 三、数据真实边界（三层）
-
-| 层级 | 来源 | 说明 |
-|------|------|------|
-| **Measured（实测）** | 本地模型输出、token 计数、延迟、NVIDIA GPU board power | 真实测量 |
-| **Estimated（估算）** | 实测 GPU 能耗 + 版本化 PUE 假设推导的设施能耗 | 基于实测推导 |
-| **Simulated（仿真）** | 电价、电网碳强度、可再生比例、服务价格、折扣、绿色等级 | 完全模拟 |
-
-GreenFlex 不声称零碳推理、政府认证或云厂商侧能源测量。
-
----
-
-## 四、推荐系统详解（核心模块，讨论最多）
-
-### 4.1 整体架构：三层流水线
-
-**任务识别（TaskClassifier）→ 复杂度评估（ComplexityEstimator）→ 两阶段模型选择（GreenRouterRuleV1）**
-
-### 4.2 任务识别（TaskClassifier）
-
-- **文件**：`backend/src/greenflex/recommendation.py`
-- **方法**：few-shot prompt + 强制 JSON 输出，使用 `qwen2.5:1.5b`（catalog 中 enabled=False，对用户隐藏，专门作分类器后端）
-- **6 种任务类型**：`classification` / `extraction` / `summarization` / `analysis` / `generation` / `code`，外加 `auto`
-- **输入截断**：只取 prompt 前 500 字符
-- **生成参数**：`max_output_tokens=64, temperature=0.1`
-- **失败处理**：任何异常 → 返回 `(TaskType.AUTO, 0)`
-
-#### 分类器实测结果（已在本服务器实测）
-- 用 llama-cpp-python + Qwen2.5-1.5B-Instruct-GGUF (q4_k_m) 在纯 CPU 2 核上测试
-- 18 个用例，17 正确 = **94.4% 准确率**
-- **唯一错误**："用 JavaScript 写一个快速排序"被分成 generation 而非 code（few-shot 缺少"写代码"式示例）
-- **置信度完全不可信**：所有用例置信度 ≥0.88，包括分错的那个（报 0.95），模型"无脑报高置信度"
-- 速度：首次 5.6s（冷启动），后续约 0.85s/次
-
-### 4.3 复杂度评估（ComplexityEstimator）
-
-- **文件**：`backend/src/greenflex/recommendation.py`，类定义约第 740 行
-- **方法**：纯规则启发式，不调用模型，确定性可解释
-- **5 项特征打分**：
-  1. 文本长度：<100=0, <500=1, <2000=2, 更长=3
-  2. 技术术语密度：命中 `_TECHNICAL_TERMS` 词数（法律/医学/代码/财务/数学等约 40 个）
-  3. 推理需求信号：命中 `_REASONING_SIGNALS` 词数（分析/对比/评估/为什么/如何等）
-  4. 结构化输出：命中 `_STRUCTURED_SIGNALS` 任一词 → +1
-  5. 多问题：问号 ≥2 → +1
-- **任务类型基础复杂度**：classification=0, extraction=1, summarization=1, generation=2, analysis=3, code=3, auto=1
-- **加权公式**：`total = length×2 + term×2 + reasoning×3 + structured×1 + multi×1 + task_base×2`
-- **分档阈值**：≤5=LOW, ≤10=MEDIUM, >10=HIGH
-
-### 4.4 模型选择（GreenRouterRuleV1，两阶段）
-
-- **策略版本**：`green-router-rule-v2`
-- **Profile 版本**：`model-task-profile-v1`
-
-#### Phase 1：硬约束过滤（6 条）
-1. 上下文长度：输入+输出 > model.context_limit → 淘汰
-2. 截止时间：执行+等待 > 剩余时间 → 淘汰
-3. 预算：价格 > budget → 淘汰
-4. 质量底线：CRITICAL 要求 tier<quality / HIGH 要求 tier<balanced → 淘汰
-5. 任务能力：code 任务 + economy 档 → 淘汰
-6. 经济模式门控：economy 档 + 非 economy/smart 模式 → 淘汰
-
-#### Phase 2：多目标加权打分
-| 维度 | 权重 |
+| 文件 | 职责 |
 |------|------|
-| 质量风险 | 35% |
-| 价格 | 20% |
-| 能耗 | 15% |
-| 碳排 | 10% |
-| 延迟 | 10% |
-| 等待 | 5% |
-| 可再生能源 | -5%（负权重，越高越好） |
+| `api.py` | FastAPI 入口：安全中间件、lifespan 建表/seed、单端口 StaticFiles 托管 `apps/web/dist` + SPA catch-all |
+| `routes.py` | 全部 HTTP 路由（AI 路由、订单、凭证、电力、飞书联动、concierge、**v2：RL 路由器 / AI Act / C2PA**） |
+| `container.py` | 依赖注入容器（含 RLRouter 单例注入） |
+| `services.py` | 核心业务编排；queue_depth 为真实队列计数；推荐后写 RL shadow 决策 |
+| `domain.py` | 领域枚举/值对象（StrEnum）、推荐策略 |
+| `recommendation.py` | 任务分类→复杂度→两阶段规则路由（GreenRouterRuleV1，详见第五节） |
+| `task_classifier.py` | 规则/小模型任务分类器 |
+| `rl_router.py` | v2 PPO 风格 RL 路由器：disabled/shadow/advisory/autonomous 四模式，shadow 只记录不覆盖 |
+| `c2pa.py` | C2PA 兼容 Token Passport（模拟 HMAC-SHA256 签名） |
+| `ai_act_compliance.py` | EU AI Act 合规评估（JSON + Markdown 报告） |
+| `electricity.py` | 九大电力交易模块数据 + 7 个飞书智能体（静态模拟数据，长数据行，E501 已 per-file ignore） |
+| `catalog.py` | 35 模型目录（15 本地 + 20 云；enabled=10 本地 + 20 云） |
+| `energy_estimator.py` | L1-L5 五级能耗估算 |
+| `concierge/` | LLM function-calling 智能管家（agent/llm_client/tools/memory/router/schemas） |
+| `simulated_provider.py` | 模拟推理（MD5 做确定性种子，非安全用途，带 noqa S324） |
+| `cloud_provider.py` / `hybrid_provider.py` / `adapters*.py` | 云 API 与 Provider 适配 |
 
-- 每个维度归一化到 [0,1]（除以候选集最大值）
-- 能耗和碳排乘以不确定性惩罚系数
-- 分数越低越好
+### 前端 `apps/web/src/`
 
-#### 模式选择
-- **SMART（默认）**：综合分最低；分差 5% 以内偏向更高质量档
-- **ECONOMY**：直接选最低价
-- **QUALITY**：只在 quality 档里选最优
-- **MANUAL**：用户手动选
-
-#### 安全兜底
-- 选中模型质量风险 HIGH/VERY_HIGH 且置信度 <60% → 强制回退 quality 档
-
-### 4.5 质量风险矩阵（3D：任务 × 复杂度 × 档位）
-
-`get_quality_risk(task_type, complexity, tier)` 函数优先查 3D 矩阵，fallback 到 2D。
-
-关键规则：
-- analysis/code 任务 + HIGH 复杂度 + economy 档 = VERY_HIGH 风险
-- generation 任务 + HIGH 复杂度 + economy 档 = VERY_HIGH 风险
-- classification 任务即使 HIGH 复杂度，economy 也只是 MEDIUM 风险
-
-### 4.6 能耗数据分级（L1-L3）
-
-| Tier | 来源 | 置信度 | 惩罚系数 |
-|------|------|--------|----------|
-| L1 | 本地 NVML 实测 | 95% | 1.00x |
-| L2 | 精确模型+GPU 基准匹配 | 85% | 1.05x |
-| L3 | 跨 GPU 归一化基准 | 65% | 1.15x |
-| 数据不足 | 无 L1-L3 数据 | 0% | 10.0x（基本排除） |
-
-内置基准数据 18 条，来自 JouleBench、arXiv 2608.00008、Watt Counts。
+- `pages/`：Workspace（工作台，index 路由）、Chat、Preview、Electricity（9 标签页+飞书联动）、CarbonSignal、**RLRouter**、**Compliance**、BatchOrder、Orders、OrderDetail、Passport、Settings —— 共 12 个页面、10 个主导航项
+- `api/`：openapi-fetch client、类型 `schema.d.ts`（生成物）、electricity 类型
+- 测试：`vitest run`（App.test.tsx 走 MSW 风格 installFetch mock）
 
 ---
 
-## 五、已完成的修改与修复（按时间顺序）
+## 三、门禁与常用命令（Windows PowerShell）
 
-### 5.1 复杂度评估接入修复（重要 Bug 修复）
-**问题**：`ComplexityEstimator` 类和 3D 质量风险矩阵已定义，但 `GreenRouterRuleV1._estimate_candidate()` 完全没有调用，直接用 2D 矩阵。复杂度评估是死代码。
-**修复**：`_estimate_candidate` 增加 `complexity` 参数，调用 `get_quality_risk(task_type, complexity, tier)` 使用 3D 矩阵。
-**文件**：`backend/src/greenflex/recommendation.py`
+```powershell
+# 后端（在 backend/）
+.venv\Scripts\python.exe -m ruff check .            # lint（已全绿）
+.venv\Scripts\python.exe -m ruff format --check .   # 格式（已全绿）
+.venv\Scripts\python.exe -m mypy src                # strict（已全绿，46 文件）
+.venv\Scripts\python.exe -m pytest -q               # 268 passed
+.venv\Scripts\python.exe -m uvicorn greenflex.api:app --port 8000
 
-### 5.2 能耗/时间计算修正（重要 Bug 修复）
-**问题**：能耗和执行时间只算输出 token，完全忽略输入 token（prefill 阶段）：
-```python
-energy = energy_per_1k * total_output // 1_000        # 只算输出
-execution_seconds = total_output // tokens_per_second + 1  # 只算 decode
-```
-**修复**：
-```python
-# 能耗：输入+输出都算
-total_tokens = total_input + total_output
-energy = energy_per_1k * total_tokens // 1_000
-
-# 执行时间：prefill（假设 3x 速度）+ decode
-prefill_seconds = total_input // (tokens_per_second * 3)
-decode_seconds = total_output // tokens_per_second
-execution_seconds = prefill_seconds + decode_seconds + 1
-```
-**文件**：`backend/src/greenflex/recommendation.py`
-**验证**：输入 64→57,600 µWh/2s，输入 2000→406,080 µWh/5s（相同输出 256 token）
-
-### 5.3 输出 Token 上限放宽
-**问题**：全局硬上限 2048，限制了长文本生成/代码生成。
-**修复**：2048 → 8192。context_limit 硬约束仍然生效（输入+输出≤模型上下文）。
-**文件**：
-- `backend/src/greenflex/domain.py`：`MAX_OUTPUT_TOKENS_CEILING = 8192`
-- `backend/src/greenflex/schemas.py`：PreviewRequest、BatchItemInput、SolutionItemInput 三处 `le=2048` → `le=8192`
-
-### 5.4 离线评估脚本创建与扩充
-**脚本路径**：`backend/scripts/evaluate_recommendation.py`
-- 初始 33 个用例 → 扩充到 **85 个用例**
-- 覆盖：6 种任务类型 × 3 种质量要求 × 3 种模式、复杂度边界、对抗场景、prompt 规则路径、批量场景、预算/截止时间边界、极端场景
-- 8 项评估维度：档位命中率、Top-3 覆盖率、约束满足率、模式一致性、置信度校准、鲁棒性、能耗分级影响、失败案例详情
-- **当前结果：85/85 = 100% 通过**
-- 支持 `--strict` 模式（CI 门禁）和 `-o report.json` 输出
-
-### 5.5 pytest 离线评估测试
-**文件**：`backend/tests/test_recommendation_offline.py`
-- 复用评估脚本逻辑，作为自动化回归测试
-- 断言：命中率≥90%、Top3≥95%、约束/模式必须 100%
-- 包含复杂度接入专项测试
-
-### 5.6 核心逻辑验证脚本
-**文件**：`backend/scripts/verify_recommendation.py`
-- 25 项核心逻辑断言
-- **当前结果：25/25 通过**
-
----
-
-## 六、模型目录（catalog.py）
-
-### 本地模型（enabled=True 的 9 个）
-
-| 档位 | 模型 | 参数 | 上下文 | 速度 | 能耗 |
-|------|------|------|--------|------|------|
-| economy | gemma3-1b-q4 | 1B | 128K | 180 t/s | 0.18 Wh/1k |
-| economy | llama3.2-1b-q4 | 1B | 128K | 150 t/s | 0.20 Wh/1k |
-| balanced | gemma4-e2b-q4 | 2B | 128K | 100 t/s | 0.35 Wh/1k |
-| balanced | llama3.2-3b-q4 | 3B | 128K | 95 t/s | 0.38 Wh/1k |
-| balanced | phi4-mini-3.8b-q4 | 3.8B | 128K | 75 t/s | 0.48 Wh/1k |
-| quality | gemma3-4b-q4 | 4B | — | 70 t/s | 0.50 Wh/1k |
-| quality | mistral-7b-q4 | 7B | — | 50 t/s | 0.75 Wh/1k |
-| quality | qwen2.5-7b-q4 | 7B | 32K | 45 t/s | 0.80 Wh/1k |
-| quality | llama3.1-8b-q4 | 8B | — | 40 t/s | 0.85 Wh/1k |
-
-### 隐藏模型（enabled=False）
-- `qwen2.5-0.5b-q4`：对用户隐藏
-- `qwen2.5-1.5b-q4`：分类器后端
-- `qwen2.5-3b-q4`：对用户隐藏
-- `qwen2.5-14b-q4`：需 10GB+ VRAM
-- `qwen3-32b-q4` / `llama3.3-70b-q4`：企业档，需数据中心
-
----
-
-## 七、已知问题与待办事项
-
-### 高优先级
-1. **置信度展示误导**：分类器置信度未校准，所有用例都报 ≥0.88。建议改成"高/中/低"三档且经过校准，不要直接展示百分比。
-2. **中文 token 估算偏低**：`estimate_input_tokens` 用 `characters / 3`，这是英文经验值。中文 1 字通常 1~1.5 token，会严重低估中文 token 数，导致价格/能耗预估偏低。建议按 CJK 字符比例加权。
-3. **前端输出 token 滑块**：后端已放宽到 8192，前端手动模式的滑块可能还是 2048，需要同步更新。
-4. **能耗数据惩罚方向**：无能耗数据的模型被 10x 惩罚后，系统倾向选有数据的更小模型，而不是选更合适的模型。惩罚可能过重。
-5. **queue_depth 永远=0**：代码写了 TODO，等待时间维度完全不生效。
-
-### 中优先级
-6. **推荐理由具体化**：从模板句改成对比式（"选 A 而非 B：价格低 60%，质量风险同为低"）
-7. **任务分类可修正**：置信度 <70% 时显示"系统判断为 XX，是否修正？"，修正后即时重新推荐
-8. **上下文超限提示具体化**：从"没有满足约束的模型"改成"输入 X + 输出 Y = Z，超过模型 A 的 N K 上下文，建议选模型 B"
-9. **few-shot 示例补全**：code 类加"写代码"示例，generation 类加"改写/润色"示例
-10. **关键词规则兜底**：分类失败时加一层关键词规则匹配，成本几乎为零
-
-### 低优先级
-11. 权重（35/20/15/10/10/5/5）无数据驱动，可做 A/B 测试或偏好学习
-12. 归一化用候选集最大值，候选集变化时分数不可比
-13. 批量任务实时预览（执行中已完成条目先展示输出）
-14. 备选方案采纳反馈记录，为 RL 路由器提供训练信号
-
-### 训练数据方向（用户已询问）
-- **任务分类器**：NVIDIA NeMo Curator Prompt Task & Complexity Classifier（现成模型，最匹配）
-- **RL 路由器/奖励模型**：HelpSteer 2（有 complexity 维度评分，最推荐）、Anthropic HH-RLHF、StackExchange SHP
-- **代码专项**：Magicoder OSS-Instruct-75K、Evol-CodeAlpaca、The Stack Dedup
-- **复杂度标注**：HelpSteer 2 的 complexity 维度 / 用 GPT-4 合成标注
-- **能耗数据**：无公开通用数据集，需自己实测（这是核心壁垒）
-
----
-
-## 八、关键文件路径索引
-
-### 后端源码
-- 推荐系统：`backend/src/greenflex/recommendation.py`
-- 领域模型：`backend/src/greenflex/domain.py`
-- API Schema：`backend/src/greenflex/schemas.py`
-- 模型目录：`backend/src/greenflex/catalog.py`
-- 服务层：`backend/src/greenflex/services.py`
-- 端口定义：`backend/src/greenflex/ports.py`
-
-### 测试与脚本
-- 离线评估：`backend/scripts/evaluate_recommendation.py`
-- 核心验证：`backend/scripts/verify_recommendation.py`
-- 单元测试：`backend/tests/test_recommendation.py`
-- 离线评估 pytest：`backend/tests/test_recommendation_offline.py`
-
-### 前端
-- 工作台：`apps/web/src/pages/WorkspacePage.tsx`
-- 推荐卡片：`apps/web/src/components/RecommendationCard.tsx`
-
-### 数据
-- 数据目录：`data/`
-- 分类器模型（实测用）：`/home/user/.super_doubao/super-doubao-runtime/workspace/.tmp-tool-results/models/qwen2.5-1.5b-instruct-q4_k_m.gguf`
-
----
-
-## 九、环境信息
-
-- **操作系统**：Ubuntu 22.04.3 LTS
-- **CPU**：AMD EPYC 9Y24 96-Core（2 核可用）
-- **内存**：3.9GB（可用 3.2GB），无 Swap
-- **GPU**：无
-- **后端虚拟环境**：`backend/.venv/`（Python 3.10，仅装 pydantic、SQLAlchemy，无 ML 库）
-- **Ollama**：未安装（sudo 不可用，官方脚本失败）
-- **llama-cpp-python**：可安装，支持 Qwen2 架构
-- **模型下载**：modelscope.cn 可用，hf-mirror.com 不可用
-
-### 运行评估脚本
-```bash
-cd /home/user/.super_doubao/super-doubao-runtime/workspace/greenflex/backend
-python scripts/evaluate_recommendation.py              # 控制台报告
-python scripts/evaluate_recommendation.py --strict     # CI 门禁模式
-python scripts/verify_recommendation.py                # 核心逻辑验证
+# 前端（在 apps/web/）
+npx tsc -b                    # 类型检查，0 错
+npx vitest run                # 10 passed
+npm run build                 # tsc -b && vite build，产物 dist 由后端托管
 ```
 
----
-
-## 十、AGENTS.md 编码规则（必须遵守）
-
-1. 模块化边界：领域逻辑放 domain，服务编排放 services，API 放 api
-2. 禁止在业务代码中使用 print，用 logger
-3. 数据来源必须声明（measured/estimated/simulated）
-4. 价格和碳排是 simulated，不得声称真实
-5. API 默认只监听 127.0.0.1
-6. 新增模型必须在 catalog.py 注册
-7. 推荐策略变更必须更新 policy_version
-8. 能耗数据必须标注 provenance tier（L1-L3）
-9. 不得硬编码业务魔法数字，用常量或配置
-10. 修改推荐逻辑必须跑离线评估
+- 健康检查真实路径：`/health/live`、`/health/ready`（`/healthz` 会被 SPA catch-all 兜底成 HTML）
+- ruff 配置在 `backend/pyproject.toml`：ignore RUF002/RUF003（中文标点误报）；tests/scripts 有 per-file-ignores；electricity.py 忽略 E501（静态长数据行）
+- coverage `fail_under=80` 仍是红的（总覆盖率约 63%），属于**历史缺口**：carbon_providers/cloud_provider/task_classifier 等模块零测试或低覆盖，非本轮回归；v2 新模块覆盖率：ai_act 99%、rl_router 94-95%、c2pa 91%
 
 ---
 
-*本文档由对话上下文整理生成，新会话读取本文档即可恢复项目状态。*
+## 四、v2 模块契约（2026-09-05 接通）
+
+base 前缀 `/api/v1`：
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/rl/status` | 模式/会话状态/候选数（30） |
+| GET | `/rl/decisions?limit=` | shadow 决策记录 |
+| POST | `/rl/mode?mode=` | 切模式；非法值 400；autonomous 需 session_state=DEPLOYED 否则 400 |
+| POST | `/rl/train` | PPO 更新；轨迹不足返回 insufficient_data（阈值 min_trajectories_per_update=10） |
+| GET | `/compliance/ai-act` | JSON 合规报告 |
+| GET | `/compliance/ai-act/markdown` | `text/markdown`，附件名 greengrid-ai-act.md |
+| GET | `/passports/{id}/c2pa` | 拍平 manifest：claim_generator/format/title/manifest_id/assertions/signature(string)/signature_valid；未知 id 404 |
+
+**现状说明**：默认 shadow 模式只记录影子决策、不覆盖规则推荐结果；advisory/autonomous 的"RL 选择真正改写推荐"尚未做深度闭环（autonomous 有状态门控），决赛演示走 shadow 即可。
+
+---
+
+## 五、推荐系统（仍然有效，保留自旧版记忆）
+
+流水线：**TaskClassifier → ComplexityEstimator → GreenRouterRuleV1 两阶段选择**
+
+- Phase 1 硬约束 6 条：上下文长度、截止时间、预算、质量底线、code×economy 门控、经济模式门控
+- Phase 2 加权（分越低越好）：质量风险 35 / 价格 20 / 能耗 15 / 碳排 10 / 延迟 10 / 等待 5 / 可再生 -5；候选集内归一化；能耗碳排乘不确定性惩罚
+- 模式：SMART（默认）/ECONOMY/QUALITY/MANUAL；高风险低置信度强制回退 quality 档
+- 能耗分级：L1 本地实测 / L2 精确基准匹配 / L3 跨 GPU 归一化 / L4 解析模型 / L5 FLOPS 估算；无数据惩罚
+- 离线评估：`backend/scripts/evaluate_recommendation.py`（85 用例，`--strict` 可作门禁）、`verify_recommendation.py`
+- 手工/活服务器脚本统一在 `backend/scripts/manual/`（test_100.py、e2e_verify.py，不进单测）
+
+### 数据真实边界（三层，对外口径必须一致）
+
+- **measured**：本地模拟推理输出、token、延迟（演示环境下为仿真）；真实 NVML 能耗需接本地模型
+- **estimated**：实测能耗 + PUE 假设推导
+- **simulated**：电价、碳强度、绿电比例、服务价格、云侧数字 —— 全部模拟，不构成投资建议
+
+---
+
+## 六、2026-09-05 决赛前修复总览（本轮）
+
+1. **v2 三模块接通**：rl_router/c2pa/ai_act 从"写了没接线"到 routes 注册、container 注入、services 写 shadow 决策；新增 30 个测试（7 API + 23 单元）
+2. **前端**：schema.d.ts 按 41 个现行路径重生；tsc 51→0；RL 路由器/合规报告两页挂路由与导航；可见文案 GreenFlex→GreenGrid；修正 2 个 HEAD 就失败的陈旧测试
+3. **后端门禁**：ruff 390→0（含 format）、mypy strict 45 历史 +16 新增共 61→0、pytest 268 全过
+4. **真实隐患修复**：queue_depth 真实计数、model_cache 路径改 `./runtime/models`、routes 缺失的 RLRouter 类型导入、electricity 非安全用途 md5→sha256
+5. **改名边界**：用户可见文案/OpenAPI title/claim_generator 改 GreenGrid；包名、类名 GreenFlexComplianceInfo、枚举值、assertion label 保留
+6. 端到端冒烟：/health、全部 v2 端点、非法模式 400、未知 passport 404、SPA 两页均实测通过
+
+---
+
+## 七、仍待办 / 已知限制
+
+1. coverage 80% 门禁：需给 carbon_providers/cloud_provider/task_classifier 等历史模块补测试（工作量大，未做）
+2. RL advisory/autonomous 真正覆盖推荐结果的闭环未做（当前 shadow）
+3. 前端 bundle 单包 857KB（gzip 250KB），可做路由级 code-split（仅 vite 构建警告）
+4. 置信度未校准、中文 token 估算偏低等旧产品待办仍成立（见 git 历史中的旧版记忆）
+5. 在线飞书方案文档的对齐改动需用户本人确认后再动（外部高可见）
+
+---
+
+## 八、环境与踩坑备忘
+
+- Windows + PowerShell；写文件统一 UTF-8、LF（Python 脚本写盘用 `newline=""`）
+- 控制台直接打印中文常显乱码，是控制台编码假象，文件本身正常；读中文文件用 Read 工具
+- PowerShell 内联 `python -c` 写多行/三引号易被转义打坏，补丁逻辑写成 .py 文件执行
+- 停后台服务按端口找进程：`Get-NetTCPConnection -LocalPort 8000 | % OwningProcess | % { Stop-Process -Id $_ -Force }`（`$PID` 是 PowerShell 保留变量，别用）
+- 不要用 TaskStop 停 uvicorn（曾挂起）；避免 `git stash -u`（工作区改动多），取基线用 `git worktree add`

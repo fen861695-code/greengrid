@@ -34,7 +34,7 @@
 
 GreenGrid 融合了两个系统，形成 **"选模型 + 选用电时段"** 的闭环：
 
-1. **GreenFlex 绿色推理路由** — 根据任务类型、预算、延迟和碳信号，自动推荐最优 AI 模型，支持批量下单、成本对比、碳排追踪。
+1. **GreenGrid 绿色推理路由** — 根据任务类型、预算、延迟和碳信号，自动推荐最优 AI 模型，支持批量下单、成本对比、碳排追踪。
 2. **电算通电力交易** — 面向 AI 数据中心的电力现货市场决策系统，覆盖行情监控、电价分析、负荷调度、交易策略、绿电合规、需求响应、结算对账。
 
 **核心价值**：电价低时多跑训练任务，电价高时压减弹性负荷；选模型时看碳排，用电时看绿电比例。一个平台同时优化 **算力成本** 和 **电力成本**。
@@ -53,6 +53,8 @@ GreenGrid 融合了两个系统，形成 **"选模型 + 选用电时段"** 的�
 | 批量下单 | CSV/JSON 批量任务，自动路由最优模型 |
 | 碳信号 | 全国七大电网碳强度监控、分时碳日历热力图 |
 | 设置 | 6 家云 API Key 管理、管理员令牌 |
+| RL 路由器 | 四模式（shadow/advisory/autonomous）影子决策、训练轨迹、策略状态 |
+| 合规报告 | EU AI Act 条款级合规评估（JSON/Markdown）+ C2PA 内容凭证 |
 
 ---
 
@@ -154,8 +156,8 @@ LLM function-calling 智能管家，支持直接对话和智能推荐双模式�
 
 ### 环境要求
 
-- Python 3.11+
-- Node.js 18+
+- Python 3.13+
+- Node.js 20+（开发机实测 24.18）
 - 无需 GPU、无需 Ollama
 
 ### 安装与启动
@@ -360,6 +362,11 @@ GreenGrid/
 │   │   ├── PreviewPage.tsx     # 模型试跑
 │   │   ├── BatchOrderPage.tsx  # 批量下单
 │   │   ├── CarbonSignalPage.tsx# 碳信号
+│   │   ├── RLRouterPage.tsx    # RL 路由器（v2）
+│   │   ├── CompliancePage.tsx  # AI Act 合规报告（v2）
+│   │   ├── OrdersPage.tsx      # 订单列表
+│   │   ├── OrderDetailPage.tsx # 订单详情/凭证
+│   │   ├── PassportPage.tsx    # Token Passport
 │   │   └── SettingsPage.tsx    # 设置
 │   ├── api/
 │   │   ├── client.ts           # OpenAPI 类型安全客户端
@@ -391,6 +398,10 @@ GreenGrid/
 | GET | `/api/v1/electricity/load` | 负荷数据 |
 | GET | `/api/v1/electricity/green` | 绿电合规 |
 | POST | `/api/v1/electricity/feishu/ask` | 飞书智能体问答 |
+| GET | `/api/v1/rl/status` `/rl/decisions`、POST `/rl/mode` `/rl/train` | RL 路由器（v2） |
+| GET | `/api/v1/compliance/ai-act`（`/markdown`） | EU AI Act 合规报告（v2） |
+| GET | `/api/v1/passports/{id}/c2pa` | 凭证 C2PA manifest（v2） |
+| GET | `/health/live` `/health/ready` | 存活/就绪健康检查 |
 | PUT | `/api/v1/settings/cloud-api` | 更新云 API Key（需管理员令牌） |
 
 ---
@@ -460,15 +471,15 @@ GreenGrid/
 
 | 层 | 技术 | 版本 |
 |---|------|------|
-| 后端 | Python + FastAPI | 3.11+ / 0.139 |
+| 后端 | Python + FastAPI | 3.13 / 0.139 |
 | ORM | SQLAlchemy | 2.0 |
-| 数据库 | SQLite（开发） | — |
-| 前端 | React + TypeScript | 19 / 5.9 |
+| 数据库 | SQLite（开发，WAL） | — |
+| 前端 | React + TypeScript | 19.2 / 5.9 |
 | 构建 | Vite | 8 |
 | 图表 | Recharts | 3.9 |
 | 数据请求 | TanStack Query + openapi-fetch | 5.10 / 0.15 |
 | AI | OpenAI 兼容 API（function-calling） | — |
-| 测试 | pytest + vitest | 238 后端用例 |
+| 质量门禁 | ruff + mypy(strict) + pytest + tsc + vitest | 后端 268 用例 / 前端 10 用例 |
 
 ---
 
@@ -480,12 +491,13 @@ cd backend
 set PYTHONPATH=src
 .venv\Scripts\python.exe -m pytest tests/ -q
 
-# 前端类型检查
+# 前端类型检查 + 构建
 cd apps/web
-npx tsc --noEmit
+npx tsc -b
+npm run build
 
-# 前端测试
-npm run test
+# 前端测试（一次性）
+npx vitest run
 ```
 
 ---
