@@ -1,20 +1,29 @@
 from __future__ import annotations
 
+import hashlib
 import hmac
+import json
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 
-from pydantic import BaseModel
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from greenflex.container import ServiceContainer
 from greenflex import electricity
+from greenflex.ai_act_compliance import (
+    GreenFlexComplianceInfo,
+    generate_compliance_report,
+)
+from greenflex.c2pa import TokenPassportC2PA
+from greenflex.config import get_settings
+from greenflex.container import ServiceContainer
 from greenflex.db import get_session
 from greenflex.domain import DomainError, ModelTier
-from greenflex.models import PassportRecord
+from greenflex.models import ModelRecord, PassportRecord
+from greenflex.rl_router import RLMode, RLRouter
 from greenflex.runtime_settings import validate_api_key
 from greenflex.schemas import (
     CarbonCalendarDay,
@@ -315,8 +324,9 @@ async def passport_by_order(order_id: str, session: SessionDep) -> PassportView:
 # Electricity market & trading routes (ported from suan-diantong)
 # ---------------------------------------------------------------------------
 
+
 @router.get("/electricity/overview")
-async def electricity_overview() -> dict:
+async def electricity_overview() -> dict[str, Any]:
     return {
         "overview": electricity.MARKET_OVERVIEW,
         "provinces": electricity.PROVINCES,
@@ -325,7 +335,7 @@ async def electricity_overview() -> dict:
 
 
 @router.get("/electricity/price")
-async def electricity_price() -> dict:
+async def electricity_price() -> dict[str, Any]:
     return {
         "daily": electricity.PRICE_DAILY,
         "weekly": electricity.PRICE_WEEKLY,
@@ -335,7 +345,7 @@ async def electricity_price() -> dict:
 
 
 @router.get("/electricity/load")
-async def electricity_load() -> dict:
+async def electricity_load() -> dict[str, Any]:
     return {
         "structure": electricity.LOAD_STRUCTURE,
         "curves": electricity.LOAD_CURVES,
@@ -345,7 +355,7 @@ async def electricity_load() -> dict:
 
 
 @router.get("/electricity/strategy")
-async def electricity_strategy() -> dict:
+async def electricity_strategy() -> dict[str, Any]:
     return {
         "mix": electricity.STRATEGY_MIX,
         "bidding": electricity.STRATEGY_BIDDING,
@@ -354,7 +364,7 @@ async def electricity_strategy() -> dict:
 
 
 @router.get("/electricity/contracts")
-async def electricity_contracts() -> dict:
+async def electricity_contracts() -> dict[str, Any]:
     return {
         "contracts": electricity.CONTRACTS,
         "progress": electricity.CONTRACT_PROGRESS,
@@ -363,7 +373,7 @@ async def electricity_contracts() -> dict:
 
 
 @router.get("/electricity/green")
-async def electricity_green() -> dict:
+async def electricity_green() -> dict[str, Any]:
     return {
         "compliance": electricity.GREEN_COMPLIANCE,
         "channels": electricity.GREEN_CHANNELS,
@@ -373,7 +383,7 @@ async def electricity_green() -> dict:
 
 
 @router.get("/electricity/demand-response")
-async def electricity_demand_response() -> dict:
+async def electricity_demand_response() -> dict[str, Any]:
     return {
         "capability": electricity.DR_CAPABILITY,
         "provinces": electricity.DR_PROVINCES,
@@ -382,7 +392,7 @@ async def electricity_demand_response() -> dict:
 
 
 @router.get("/electricity/settlement")
-async def electricity_settlement() -> dict:
+async def electricity_settlement() -> dict[str, Any]:
     return {
         "summary": electricity.SETTLEMENT_SUMMARY,
         "composition": electricity.SETTLEMENT_COMPOSITION,
@@ -395,7 +405,7 @@ async def electricity_settlement() -> dict:
 
 
 @router.get("/electricity/workbench")
-async def electricity_workbench() -> dict:
+async def electricity_workbench() -> dict[str, Any]:
     return {
         "tasks": electricity.WORKBENCH_TASKS,
         "market_status": electricity.WORKBENCH_MARKET_STATUS,
@@ -409,12 +419,12 @@ async def electricity_workbench() -> dict:
 
 
 @router.get("/electricity/feishu/agents")
-async def feishu_agents() -> dict:
+async def feishu_agents() -> dict[str, Any]:
     return {"agents": electricity.FEISHU_AGENTS}
 
 
 @router.get("/electricity/feishu/messages")
-async def feishu_messages() -> dict:
+async def feishu_messages() -> dict[str, Any]:
     return {"messages": electricity.feishu_get_messages()}
 
 
@@ -424,7 +434,7 @@ class _FeishuAskRequest(BaseModel):
 
 
 @router.post("/electricity/feishu/ask")
-async def feishu_ask(req: _FeishuAskRequest) -> dict:
+async def feishu_ask(req: _FeishuAskRequest) -> dict[str, Any]:
     question = req.question.strip()
     if not question:
         return {"reply": "请输入您的问题。", "messages": []}
@@ -432,7 +442,10 @@ async def feishu_ask(req: _FeishuAskRequest) -> dict:
     agent_key = req.agent_key
     if not agent_key:
         agent_key = _route_question(question)
-    agent = next((a for a in electricity.FEISHU_AGENTS if a["key"] == agent_key), electricity.FEISHU_AGENTS[3])
+    agent = next(
+        (a for a in electricity.FEISHU_AGENTS if a["key"] == agent_key),
+        electricity.FEISHU_AGENTS[3],
+    )
     # Save user message
     electricity.feishu_send_message("我", question, sender_type="user")
     # Generate and save agent reply
@@ -449,11 +462,72 @@ def _route_question(question: str) -> str:
     """Auto-route a question to the right agent based on keyword scoring."""
     routes = [
         ("policy", ["政策", "42号", "688", "补贴", "试点", "法规", "奖励", "红头文件"]),
-        ("green", ["绿电", "绿证", "光伏", "ppa", "直连", "新能源", "风电", "分布式", "自发自用", "采购", "补购", "渠道"]),
-        ("efficiency", ["pue", "液冷", "制冷", "节能", "能效", "空调", "温度", "高温", "冷板", "浸没", "散热"]),
-        ("trading", ["电价", "日前", "现货", "套利", "合约", "峰谷", "价格", "行情", "申报策略", "购电", "长协", "竞价", "96点", "曲线", "比例", "结构"]),
-        ("finance", ["融资", "债券", "reits", "贷款", "碳交易", "ccer", "证券", "碳资产", "碳市场"]),
-        ("compute", ["负荷", "训练", "调度", "算力", "弹性", "削峰", "需求响应", "ai预测", "集群", "迁移", "压减", "任务编排", "新增", "扩容", "上线"]),
+        (
+            "green",
+            [
+                "绿电",
+                "绿证",
+                "光伏",
+                "ppa",
+                "直连",
+                "新能源",
+                "风电",
+                "分布式",
+                "自发自用",
+                "采购",
+                "补购",
+                "渠道",
+            ],
+        ),
+        (
+            "efficiency",
+            ["pue", "液冷", "制冷", "节能", "能效", "空调", "温度", "高温", "冷板", "浸没", "散热"],
+        ),
+        (
+            "trading",
+            [
+                "电价",
+                "日前",
+                "现货",
+                "套利",
+                "合约",
+                "峰谷",
+                "价格",
+                "行情",
+                "申报策略",
+                "购电",
+                "长协",
+                "竞价",
+                "96点",
+                "曲线",
+                "比例",
+                "结构",
+            ],
+        ),
+        (
+            "finance",
+            ["融资", "债券", "reits", "贷款", "碳交易", "ccer", "证券", "碳资产", "碳市场"],
+        ),
+        (
+            "compute",
+            [
+                "负荷",
+                "训练",
+                "调度",
+                "算力",
+                "弹性",
+                "削峰",
+                "需求响应",
+                "ai预测",
+                "集群",
+                "迁移",
+                "压减",
+                "任务编排",
+                "新增",
+                "扩容",
+                "上线",
+            ],
+        ),
         ("compliance", ["合规", "消纳", "esg", "核销", "碳足迹", "核算", "缺口", "披露"]),
     ]
     q = question.lower()
@@ -466,5 +540,155 @@ def _route_question(question: str) -> str:
         if score:
             scores[key] = score
     if scores:
-        return max(scores, key=scores.get)
+        return max(scores, key=lambda k: scores[k])
     return "trading"
+
+
+# ---------------------------------------------------------------------------
+# v2 features: RL Router, C2PA Token Passport, EU AI Act compliance
+# ---------------------------------------------------------------------------
+
+
+def _require_rl_router(container: ServiceContainer) -> RLRouter:
+    rl = container.rl_router
+    if rl is None:
+        raise DomainError("rl_router_disabled", "RL 路由器未启用。", 409)
+    return rl
+
+
+@router.get("/rl/status")
+async def rl_status(container: ContainerDep, session: SessionDep) -> dict[str, Any]:
+    """RL router runtime status, synced with the enabled model catalog."""
+    rl = container.rl_router
+    if rl is None:
+        return {"enabled": False, "message": "RL 路由器未启用。"}
+    enabled_models = (
+        await session.scalars(select(ModelRecord.id).where(ModelRecord.enabled.is_(True)))
+    ).all()
+    rl.candidate_model_ids = list(enabled_models)
+    return {"enabled": True, **rl.get_stats()}
+
+
+@router.get("/rl/decisions")
+async def rl_decisions(
+    container: ContainerDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[dict[str, Any]]:
+    """Most recent RL routing decisions (newest first)."""
+    rl = container.rl_router
+    if rl is None:
+        return []
+    decisions: list[dict[str, Any]] = []
+    for entry in reversed(rl.decision_log[-limit:]):
+        state = entry.get("state") or {}
+        request_hash = hashlib.sha256(
+            json.dumps(state, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        decisions.append(
+            {
+                "timestamp": entry.get("timestamp"),
+                "request_hash": request_hash,
+                "recommended_model": entry.get("rl_model_id"),
+                "baseline_model": entry.get("rule_based_model_id"),
+                "reward": None,
+                "mode": entry.get("mode"),
+            }
+        )
+    return decisions
+
+
+@router.post("/rl/mode")
+async def rl_set_mode(
+    container: ContainerDep,
+    mode: Annotated[str, Query()],
+) -> dict[str, Any]:
+    """Switch the RL router operating mode (disabled/shadow/advisory/autonomous)."""
+    rl = _require_rl_router(container)
+    try:
+        target_mode = RLMode(mode)
+        rl.set_mode(target_mode)
+    except ValueError as exc:
+        raise DomainError("rl_mode_invalid", str(exc), 400) from exc
+    return {"enabled": True, **rl.get_stats()}
+
+
+@router.post("/rl/train")
+async def rl_train(container: ContainerDep) -> dict[str, Any]:
+    """Trigger one PPO training step using the collected transition buffer."""
+    rl = _require_rl_router(container)
+    result = rl.train_step()
+    result.setdefault("collected", len(rl.transitions_buffer))
+    result.setdefault("required", rl.policy.config.min_trajectories_per_update)
+    if result.get("status") == "updated":
+        result["loss"] = float(result.get("total_loss", result.get("policy_loss", 0.0)))
+        rewards = rl.policy.episode_rewards[-20:]
+        result["reward_mean"] = sum(rewards) / len(rewards) if rewards else 0.0
+    return result
+
+
+@router.get("/compliance/ai-act")
+async def compliance_ai_act() -> dict[str, Any]:
+    """Generate the EU AI Act compliance assessment for the GreenGrid platform."""
+    platform = GreenFlexComplianceInfo(version="1.0.0")
+    report = generate_compliance_report(platform_info=platform)
+    return report.to_dict()
+
+
+@router.get("/compliance/ai-act/markdown")
+async def compliance_ai_act_markdown() -> Response:
+    """Download the EU AI Act compliance report as Markdown."""
+    platform = GreenFlexComplianceInfo(version="1.0.0")
+    report = generate_compliance_report(platform_info=platform)
+    return Response(
+        content=report.to_markdown(),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="greengrid-ai-act.md"'},
+    )
+
+
+@router.get("/passports/{passport_id}/c2pa")
+async def passport_c2pa(passport_id: str, session: SessionDep) -> dict[str, Any]:
+    """Build a signed (simulated HMAC-SHA256) C2PA manifest for a token passport."""
+    view = await get_passport(session, passport_id)
+    payload = view.payload
+    model_info = payload.get("model", {})
+    usage = payload.get("usage", {})
+    facility = payload.get("facility_energy", {})
+    location_carbon = payload.get("location_carbon", {})
+    gpu_energy = payload.get("gpu_energy", {})
+    integrity = payload.get("content_integrity", {})
+
+    input_tokens = int(usage.get("input_tokens", 0) or 0)
+    output_tokens = int(usage.get("output_tokens", 0) or 0)
+    c2pa_passport = TokenPassportC2PA(
+        passport_id=view.passport_id,
+        created_at=view.created_at.isoformat(),
+        model_id=str(model_info.get("catalog_id", "")),
+        model_display_name=str(model_info.get("runtime_name", "")),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=input_tokens + output_tokens,
+        energy_micro_wh=int(facility.get("micro_wh", 0) or 0),
+        carbon_micro_g=int(location_carbon.get("micro_g_co2e", 0) or 0),
+        energy_provenance_tier=str(gpu_energy.get("provenance", "insufficient_data")),
+        order_id=view.order_id,
+        input_hash=str(integrity.get("input_manifest_sha256", "")),
+        output_hash=str(integrity.get("result_manifest_sha256", "")),
+    )
+    secret_key = get_settings().c2pa_secret_key
+    raw_manifest = c2pa_passport.generate_c2pa_manifest(secret_key=secret_key).to_dict()
+    signature_valid = c2pa_passport.verify_c2pa_manifest(secret_key=secret_key)
+    claim = raw_manifest.get("claim", {})
+    signature = raw_manifest.get("signature", {})
+
+    result = c2pa_passport.to_dict()
+    result["c2pa_manifest"] = {
+        "claim_generator": claim.get("claim_generator", "GreenGrid/1.0.0"),
+        "format": raw_manifest.get("format_version", "1.3"),
+        "title": raw_manifest.get("title", ""),
+        "manifest_id": raw_manifest.get("manifest_id"),
+        "assertions": claim.get("assertions", []),
+        "signature": signature.get("signature", ""),
+        "signature_valid": signature_valid,
+    }
+    return result

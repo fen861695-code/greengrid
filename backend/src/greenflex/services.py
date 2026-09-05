@@ -46,6 +46,7 @@ from greenflex.recommendation import (
     GreenRouterRuleV1,
     hash_recommendation_request,
 )
+from greenflex.rl_router import RLState
 from greenflex.schemas import (
     BatchItemInput,
     ChatRequest,
@@ -787,12 +788,30 @@ async def create_recommendation(
     # Get current energy signal for carbon/price estimates
     signal = container.signals.signal_at(created_at)
 
+    # Count active (not yet terminal) orders to estimate queue wait
+    active_queue_depth = int(
+        await session.scalar(
+            select(func.count())
+            .select_from(OrderRecord)
+            .where(
+                OrderRecord.status.in_(
+                    [
+                        OrderStatus.QUEUED.value,
+                        OrderStatus.SCHEDULED.value,
+                        OrderStatus.RUNNING.value,
+                    ]
+                )
+            )
+        )
+        or 0
+    )
+
     # Create a configured policy instance with current signal
     policy = GreenRouterRuleV1(
         carbon_g_per_kwh=signal.carbon_g_per_kwh,
         renewable_share_bps=signal.renewable_share_bps,
         price_micro_rmb_per_kwh=signal.price_micro_rmb_per_kwh,
-        queue_depth=0,  # TODO: count queued orders
+        queue_depth=active_queue_depth,
         shadow_mode=container.recommendation._shadow_mode,
     )
 
@@ -802,6 +821,25 @@ async def create_recommendation(
         available_models=models,
         now=created_at,
     )
+
+    # RL router (v2): observe every recommendation. In shadow mode it only
+    # logs the decision and never overrides the rule-based choice.
+    rl_router = container.rl_router
+    if rl_router is not None:
+        rl_router.candidate_model_ids = [m.id for m in models]
+        rl_router.recommend(
+            RLState(
+                input_tokens=effective_input_tokens,
+                output_tokens_est=effective_output_tokens,
+                task_type=effective_task_type.value,
+                quality_requirement=effective_quality_requirement.value,
+                batch_size=effective_item_count,
+                carbon_intensity_g_per_kwh=signal.carbon_g_per_kwh,
+                hour_of_day=created_at.hour,
+                day_of_week=created_at.weekday(),
+            ),
+            rule_based_model_id=result.recommended_model_id,
+        )
 
     # Build response
     recommended_model = next(m for m in models if m.id == result.recommended_model_id)

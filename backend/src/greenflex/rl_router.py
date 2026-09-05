@@ -24,28 +24,31 @@ Reward function:
     + w_energy * (1 - normalized_energy) + w_carbon * (1 - normalized_carbon)
     + w_latency * (1 - normalized_latency) + penalty_for_violations
 """
+
 from __future__ import annotations
 
 import json
 import math
 import random
-from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
-from enum import Enum
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 
-class RLMode(str, Enum):
+class RLMode(StrEnum):
     """RL router operating modes."""
+
     DISABLED = "disabled"
     SHADOW = "shadow"  # observe and log, but don't override rule-based
     ADVISORY = "advisory"  # suggest, user confirms
     AUTONOMOUS = "autonomous"  # auto-execute (requires explicit opt-in)
 
 
-class RLSessionState(str, Enum):
+class RLSessionState(StrEnum):
     """Training session states."""
+
     IDLE = "idle"
     COLLECTING = "collecting"  # collecting trajectories
     TRAINING = "training"  # policy update in progress
@@ -56,6 +59,7 @@ class RLSessionState(str, Enum):
 @dataclass
 class RLState:
     """State representation for a routing decision."""
+
     # Task features
     input_tokens: int = 0
     output_tokens_est: int = 0
@@ -92,6 +96,7 @@ class RLState:
 @dataclass
 class RLAction:
     """Action: select a model."""
+
     model_id: str
     model_index: int
     confidence: float = 0.0  # policy probability for this action
@@ -101,6 +106,7 @@ class RLAction:
 @dataclass
 class RLTransition:
     """Single transition for RL training."""
+
     state: RLState
     action: RLAction
     reward: float
@@ -114,6 +120,7 @@ class RLTransition:
 @dataclass
 class RLPolicyConfig:
     """PPO policy configuration."""
+
     # Network architecture
     hidden_dim: int = 64
     num_layers: int = 2
@@ -154,8 +161,12 @@ class RLPolicyConfig:
         if self.gamma < 0 or self.gamma > 1:
             issues.append("gamma must be in [0, 1]")
         total_reward = (
-            self.reward_quality + self.reward_price + self.reward_energy
-            + self.reward_carbon + self.reward_latency + self.reward_wait
+            self.reward_quality
+            + self.reward_price
+            + self.reward_energy
+            + self.reward_carbon
+            + self.reward_latency
+            + self.reward_wait
             + self.reward_renewable
         )
         if abs(total_reward - 1.0) > 0.01:
@@ -166,10 +177,11 @@ class RLPolicyConfig:
 @dataclass
 class RLPolicy:
     """PPO policy with actor-critic networks (numpy implementation)."""
+
     config: RLPolicyConfig = field(default_factory=RLPolicyConfig)
     version: str = "rl-router-v0.1.0"
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    updated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    updated_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     total_updates: int = 0
     total_transitions: int = 0
     temperature: float = 1.0
@@ -220,30 +232,37 @@ class RLPolicy:
         """Forward pass through actor network, return action logits."""
         if not self.is_initialized():
             raise RuntimeError("Policy not initialized")
+        weights = self._actor_weights
+        biases = self._actor_biases
+        assert weights is not None and biases is not None
         x = state_vec
-        for i in range(len(self._actor_weights) - 1):
-            x = _linear(x, self._actor_weights[i], self._actor_biases[i])
+        for i in range(len(weights) - 1):
+            x = _linear(x, weights[i], biases[i])
             x = [_relu(v) for v in x]
         # Output layer (no activation)
-        logits = _linear(x, self._actor_weights[-1], self._actor_biases[-1])
+        logits = _linear(x, weights[-1], biases[-1])
         return logits
 
     def forward_critic(self, state_vec: list[float]) -> float:
         """Forward pass through critic network, return value estimate."""
         if not self.is_initialized():
             raise RuntimeError("Policy not initialized")
+        weights = self._critic_weights
+        biases = self._critic_biases
+        assert weights is not None and biases is not None
         x = state_vec
-        for i in range(len(self._critic_weights) - 1):
-            x = _linear(x, self._critic_weights[i], self._critic_biases[i])
+        for i in range(len(weights) - 1):
+            x = _linear(x, weights[i], biases[i])
             x = [_relu(v) for v in x]
-        value = _linear(x, self._critic_weights[-1], self._critic_biases[-1])
+        value = _linear(x, weights[-1], biases[-1])
         return value[0]
 
     def select_action(self, state: RLState, candidate_ids: list[str]) -> RLAction:
         """Select action using current policy with softmax sampling."""
         if not self.is_initialized() or not candidate_ids:
             # Fallback: random selection
-            idx = random.randrange(len(candidate_ids)) if candidate_ids else 0
+            # RNG is policy exploration sampling, not used for security (S311).
+            idx = random.randrange(len(candidate_ids)) if candidate_ids else 0  # noqa: S311
             return RLAction(
                 model_id=candidate_ids[idx] if candidate_ids else "",
                 model_index=idx,
@@ -254,13 +273,13 @@ class RLPolicy:
         state_vec = state.to_vector()
         logits = self.forward_actor(state_vec)
         # Take only valid candidate actions
-        valid_logits = logits[:len(candidate_ids)]
+        valid_logits = logits[: len(candidate_ids)]
         # Apply temperature
-        scaled = [l / max(self.temperature, 0.01) for l in valid_logits]
+        scaled = [logit / max(self.temperature, 0.01) for logit in valid_logits]
         probs = _softmax(scaled)
 
         # Sample action
-        r = random.random()
+        r = random.random()  # noqa: S311 - policy exploration sampling
         cumulative = 0.0
         selected_idx = 0
         for i, p in enumerate(probs):
@@ -315,7 +334,7 @@ class RLPolicy:
         if not result.get("quality_met", True):
             reward -= 0.5
 
-        return max(reward, -1.0)
+        return float(max(reward, -1.0))
 
     def update(self, transitions: list[RLTransition]) -> dict[str, float]:
         """PPO policy update step.
@@ -337,7 +356,7 @@ class RLPolicy:
         for _ in range(self.config.epochs_per_update):
             random.shuffle(transitions)
             for i in range(0, len(transitions), self.config.batch_size):
-                batch = transitions[i:i + self.config.batch_size]
+                batch = transitions[i : i + self.config.batch_size]
                 losses = self._ppo_batch_update(batch)
                 total_policy_loss += losses["policy_loss"]
                 total_value_loss += losses["value_loss"]
@@ -352,7 +371,7 @@ class RLPolicy:
 
         self.total_updates += 1
         self.total_transitions += len(transitions)
-        self.updated_at = datetime.now(timezone.utc).isoformat()
+        self.updated_at = datetime.now(UTC).isoformat()
 
         avg_policy_loss = total_policy_loss / max(num_batches, 1)
         avg_value_loss = total_value_loss / max(num_batches, 1)
@@ -411,7 +430,9 @@ class RLPolicy:
             value = self.forward_critic(state_vec)
 
             # Policy loss (simplified: no ratio clipping in this MVP)
-            action_prob = probs[t.action.model_index] if t.action.model_index < len(probs) else 1e-10
+            action_prob = (
+                probs[t.action.model_index] if t.action.model_index < len(probs) else 1e-10
+            )
             log_prob = math.log(max(action_prob, 1e-10))
             policy_loss += -log_prob * t.advantage
 
@@ -451,7 +472,7 @@ class RLPolicy:
         Path(path).write_text(json.dumps(data, indent=2))
 
     @classmethod
-    def load(cls, path: str | Path) -> "RLPolicy":
+    def load(cls, path: str | Path) -> RLPolicy:
         """Load policy from JSON file."""
         data = json.loads(Path(path).read_text())
         config = RLPolicyConfig(**data["config"])
@@ -479,6 +500,7 @@ class RLRouter:
 
     Wraps RLPolicy with training data collection, evaluation, and safe deployment.
     """
+
     policy: RLPolicy = field(default_factory=RLPolicy)
     mode: RLMode = RLMode.SHADOW
     session_state: RLSessionState = RLSessionState.IDLE
@@ -527,7 +549,7 @@ class RLRouter:
         agreement = action.model_id == rule_based_model_id
 
         decision = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "state": asdict(state),
             "rl_model_id": action.model_id,
             "rule_based_model_id": rule_based_model_id,
@@ -539,7 +561,7 @@ class RLRouter:
         }
         self.decision_log.append(decision)
         if len(self.decision_log) > self.max_decision_log:
-            self.decision_log = self.decision_log[-self.max_decision_log:]
+            self.decision_log = self.decision_log[-self.max_decision_log :]
 
         # Determine effective model based on mode
         if self.mode == RLMode.DISABLED:
@@ -566,8 +588,9 @@ class RLRouter:
             "log_prob": action.log_prob,
         }
 
-    def record_outcome(self, state: RLState, action: RLAction, reward: float,
-                       done: bool = True) -> None:
+    def record_outcome(
+        self, state: RLState, action: RLAction, reward: float, done: bool = True
+    ) -> None:
         """Record transition for training."""
         value = 0.0
         if self.policy.is_initialized():
@@ -582,7 +605,7 @@ class RLRouter:
         )
         self.transitions_buffer.append(transition)
         if len(self.transitions_buffer) > self.max_buffer_size:
-            self.transitions_buffer = self.transitions_buffer[-self.max_buffer_size:]
+            self.transitions_buffer = self.transitions_buffer[-self.max_buffer_size :]
 
     def train_step(self) -> dict[str, Any]:
         """Run one training update if enough transitions collected."""
@@ -643,10 +666,15 @@ class RLRouter:
 # Utility functions
 # ---------------------------------------------------------------------------
 
+
 def _xavier_init(in_dim: int, out_dim: int) -> list[list[float]]:
     """Xavier/Glorot weight initialization."""
     limit = math.sqrt(6.0 / (in_dim + out_dim))
-    return [[random.uniform(-limit, limit) for _ in range(out_dim)] for _ in range(in_dim)]
+    # Weight initialization RNG, not cryptographic (S311).
+    return [
+        [random.uniform(-limit, limit) for _ in range(out_dim)]  # noqa: S311
+        for _ in range(in_dim)
+    ]
 
 
 def _linear(x: list[float], weights: list[list[float]], biases: list[float]) -> list[float]:
@@ -669,7 +697,7 @@ def _softmax(logits: list[float]) -> list[float]:
     if not logits:
         return []
     max_logit = max(logits)
-    exp_vals = [math.exp(l - max_logit) for l in logits]
+    exp_vals = [math.exp(logit - max_logit) for logit in logits]
     total = sum(exp_vals)
     return [e / total for e in exp_vals]
 

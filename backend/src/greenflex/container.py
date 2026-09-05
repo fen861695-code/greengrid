@@ -13,6 +13,7 @@ from greenflex.hybrid_provider import HybridInferenceProvider
 from greenflex.policies import LowestImpactSlotPolicy, TieredPricingPolicy
 from greenflex.ports import InferenceProvider, TelemetryProvider
 from greenflex.recommendation import GreenRouterRuleV1
+from greenflex.rl_router import RLMode, RLRouter
 from greenflex.runtime_settings import RuntimeSettingsStore
 from greenflex.signals import SyntheticEnergySignalProvider
 from greenflex.simulated_provider import SimulatedInferenceProvider
@@ -31,6 +32,7 @@ class ServiceContainer:
     agent_advisor: AgentAdvisor | None = None
     runtime_settings: RuntimeSettingsStore | None = None
     admin_token: str | None = None
+    rl_router: RLRouter | None = None
 
 
 def _load_or_create_admin_token(artifact_dir: Path) -> str:
@@ -109,6 +111,13 @@ def build_container() -> ServiceContainer:
     # External agent advisor (rule-based MVP; GreenConcierge reserved for future)
     agent_advisor: AgentAdvisor = RuleBasedAgentAdvisor(classifier=task_classifier)
 
+    # RL router (v2): shadow mode by default — logs decisions without
+    # overriding the rule-based recommendation. Candidate models are synced
+    # from the catalog on each recommendation request.
+    rl_router: RLRouter | None = None
+    if settings.rl_router_enabled:
+        rl_router = RLRouter(mode=RLMode(settings.rl_router_mode))
+
     return ServiceContainer(
         inference=inference,
         telemetry=telemetry,
@@ -120,4 +129,5 @@ def build_container() -> ServiceContainer:
         agent_advisor=agent_advisor,
         runtime_settings=runtime_settings,
         admin_token=admin_token,
+        rl_router=rl_router,
     )
