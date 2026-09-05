@@ -244,7 +244,9 @@ export function RecommendationCard({
                     <span>{alt.estimated_carbon_g} g</span>
                     <span>{alt.estimated_execution_seconds}s</span>
                   </div>
-                  {alt.reason && <p className="alt-reason">{alt.reason}</p>}
+                  {alt.reason_codes.length > 0 && (
+                    <p className="alt-reason">{alt.reason_codes.join('、')}</p>
+                  )}
                 </div>
               ))}
             </div>

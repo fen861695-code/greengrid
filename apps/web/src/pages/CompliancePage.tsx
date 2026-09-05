@@ -26,7 +26,7 @@ export function CompliancePage() {
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/compliance/ai-act')
       if (error) throw new Error(apiMessage(error))
-      return data as ComplianceReport
+      return data as unknown as ComplianceReport
     },
   })
 
@@ -211,7 +211,7 @@ export function CompliancePage() {
 
       <div className="compliance-disclaimer">
         <ShieldAlert aria-hidden="true" />
-        <span>本报告由 GreenFlex 自动生成，用于演示 EU AI Act 合规评估能力，不构成法律意见或官方认证。实际合规性请咨询专业法律顾问。</span>
+        <span>本报告由 GreenGrid 自动生成，用于演示 EU AI Act 合规评估能力，不构成法律意见或官方认证。实际合规性请咨询专业法律顾问。</span>
       </div>
     </main>
   )

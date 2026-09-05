@@ -223,7 +223,7 @@ function PriceTab() {
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
             <XAxis dataKey="hour" stroke="#94a3b8" fontSize={11} />
             <YAxis stroke="#94a3b8" fontSize={12} domain={[0, 1]} />
-            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} formatter={(v: number) => `${v.toFixed(3)} 元/kWh`} />
+            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} formatter={(v) => `${Number(v).toFixed(3)} 元/kWh`} />
             <Area type="monotone" dataKey="电价" stroke="#00d4ff" strokeWidth={2} fill="url(#priceGrad)" />
             <Line type="monotone" dataKey="合约价" stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="5 5" dot={false} />
           </AreaChart>
@@ -270,7 +270,7 @@ function LoadTab() {
           <h3><PieIcon size={16} /> 负荷结构</h3>
           <ResponsiveContainer width="100%" height={260}>
             <PieChart>
-              <Pie data={data.structure} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e: { name: string; value: number }) => `${e.name} ${e.value}MW`}>
+              <Pie data={data.structure} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e) => `${String(e.name ?? '')} ${String(e.value ?? '')}MW`}>
                 {data.structure.map((s, i) => <Cell key={i} fill={s.color} />)}
               </Pie>
               <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
@@ -334,12 +334,12 @@ function StrategyTab() {
           <h3><PieIcon size={16} /> 购电结构</h3>
           <ResponsiveContainer width="100%" height={260}>
             <PieChart>
-              <Pie data={data.mix} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e: { name: string; value: number }) => `${e.name} ${e.value}%`}>
+              <Pie data={data.mix} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e) => `${String(e.name ?? '')} ${String(e.value ?? '')}%`}>
                 {data.mix.map((m, i) => <Cell key={i} fill={m.color} />)}
               </Pie>
-              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} formatter={(v: number, n: string) => {
-                const item = data.mix.find(m => m.name === n)
-                return [`${v}% · ${item?.price} 元/kWh`, n]
+              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} formatter={(v, n) => {
+                const item = data.mix.find(m => m.name === String(n))
+                return [`${String(v)}% · ${item?.price ?? ''} 元/kWh`, String(n)]
               }} />
             </PieChart>
           </ResponsiveContainer>
@@ -530,7 +530,7 @@ function SettlementTab() {
           <h3><PieIcon size={16} /> 电费构成（万元）</h3>
           <ResponsiveContainer width="100%" height={280}>
             <PieChart>
-              <Pie data={data.composition.filter(c => c.value > 0)} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e: { name: string; value: number }) => `${e.name.slice(0, 4)} ${e.value}`}>
+              <Pie data={data.composition.filter(c => c.value > 0)} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e) => `${String(e.name ?? '').slice(0, 4)} ${String(e.value ?? '')}`}>
                 {data.composition.map((c, i) => <Cell key={i} fill={c.color} />)}
               </Pie>
               <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />

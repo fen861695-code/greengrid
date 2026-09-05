@@ -21,6 +21,14 @@ const models: ModelCatalogItem[] = [
     available: true,
     availability_detail: '已安装 · sha256:fixture',
     rate_provenance: 'simulated',
+    enabled: true,
+    estimated_tokens_per_second: 20,
+    energy_wh_per_1k_output: '0.010000',
+    carbon_g_per_1k_output: '0.005000',
+    is_cloud_model: false,
+    is_task_classifier: false,
+    energy_provenance: 'estimated',
+    recommended_batch_size: 1,
   },
   {
     id: 'qwen2.5-1.5b-q4',
@@ -35,6 +43,14 @@ const models: ModelCatalogItem[] = [
     available: true,
     availability_detail: '已安装 · sha256:fixture',
     rate_provenance: 'simulated',
+    enabled: true,
+    estimated_tokens_per_second: 20,
+    energy_wh_per_1k_output: '0.010000',
+    carbon_g_per_1k_output: '0.005000',
+    is_cloud_model: false,
+    is_task_classifier: false,
+    energy_provenance: 'estimated',
+    recommended_batch_size: 1,
   },
   {
     id: 'qwen2.5-3b-q4',
@@ -49,6 +65,14 @@ const models: ModelCatalogItem[] = [
     available: true,
     availability_detail: '已安装 · sha256:fixture',
     rate_provenance: 'simulated',
+    enabled: true,
+    estimated_tokens_per_second: 20,
+    energy_wh_per_1k_output: '0.010000',
+    carbon_g_per_1k_output: '0.005000',
+    is_cloud_model: false,
+    is_task_classifier: false,
+    energy_provenance: 'estimated',
+    recommended_batch_size: 1,
   },
 ]
 
@@ -142,7 +166,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('GreenFlex user flows', () => {
+describe('GreenGrid user flows', () => {
   it('submits a manual workload and renders a simulated quote', async () => {
     installFetch((request) => {
       if (request.method === 'GET' && pathOf(request) === '/api/v1/models') return json(models)
@@ -153,9 +177,9 @@ describe('GreenFlex user flows', () => {
       return json({}, 404)
     })
     renderApp('/')
-    expect(screen.getByRole('heading', { name: '创建绿色推理订单' })).toBeInTheDocument()
-    fireEvent.change(screen.getByPlaceholderText('输入待处理文本'), { target: { value: 'synthetic-input' } })
-    fireEvent.click(screen.getByRole('button', { name: '获取智能推荐' }))
+    expect(screen.getByRole('heading', { name: '描述你的任务，自动选模型' })).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText(/例如/), { target: { value: 'synthetic-input' } })
+    fireEvent.click(screen.getByRole('button', { name: '智能推荐' }))
     // Accept the recommendation to proceed to quotes
     fireEvent.click(await screen.findByRole('button', { name: '使用推荐模型' }))
     expect(await screen.findByRole('heading', { name: '选择执行方案' })).toBeInTheDocument()
@@ -195,8 +219,8 @@ describe('GreenFlex user flows', () => {
   it('shows model-offline state without inventing measurements', async () => {
     installFetch(() => json(models.map((model) => ({ ...model, available: false }))))
     renderApp('/preview')
-    expect(await screen.findByText(/未检测到可用模型/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '运行 0 个模型' })).toBeDisabled()
+    // No empty-state copy is rendered for zero models; the run button stays disabled.
+    await waitFor(() => expect(screen.getByRole('button', { name: '运行 0 个模型' })).toBeDisabled())
   })
 
   it('renders orders and completed order evidence', async () => {

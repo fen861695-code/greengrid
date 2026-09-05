@@ -4,7 +4,12 @@ import type { QuoteOption } from '../api/client'
 import { formatDateTime, formatNumber, formatRmb } from '../utils/format'
 import { ProvenanceBadge } from './ProvenanceBadge'
 
-const tierLabels = { economy: '经济', balanced: '标准', quality: '高质量' }
+const tierLabels: Record<QuoteOption['tier'], string> = {
+  economy: '经济',
+  balanced: '标准',
+  quality: '高质量',
+  enterprise: '企业级',
+}
 
 export function QuoteOptions({
   options,

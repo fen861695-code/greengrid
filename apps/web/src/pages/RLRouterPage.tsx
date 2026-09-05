@@ -27,7 +27,7 @@ export function RLRouterPage() {
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/rl/status')
       if (error) throw new Error(apiMessage(error))
-      return data as RLStatus
+      return data as unknown as RLStatus
     },
     refetchInterval: 5000,
   })
@@ -37,7 +37,7 @@ export function RLRouterPage() {
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/rl/decisions', { params: { query: { limit: 20 } } })
       if (error) throw new Error(apiMessage(error))
-      return data as RLDecision[]
+      return data as unknown as RLDecision[]
     },
     refetchInterval: 5000,
   })
@@ -57,7 +57,7 @@ export function RLRouterPage() {
     mutationFn: async () => {
       const { data, error } = await api.POST('/api/v1/rl/train')
       if (error) throw new Error(apiMessage(error))
-      return data as RLTrainResult
+      return data as unknown as RLTrainResult
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['rl-status'] })

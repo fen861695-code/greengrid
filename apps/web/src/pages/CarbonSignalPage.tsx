@@ -96,7 +96,7 @@ export function CarbonSignalPage() {
         <Clock size={16} />
         <span>
           碳排放因电网构成和用电时段不同而差异显著。风电、光伏等可再生能源占比高的电网和时段，
-          AI 推理的碳足迹更低。开启"弹性执行"后，GreenFlex 会自动将任务调度到绿色时段。
+          AI 推理的碳足迹更低。开启"弹性执行"后，GreenGrid 会自动将任务调度到绿色时段。
         </span>
       </div>
 

@@ -96,7 +96,7 @@ export function SettingsPage() {
         }
         throw new Error(msg)
       }
-      return data
+      return data as CloudApiSettings
     },
     onSuccess: (_data, variables) => {
       setSavedProvider(variables.provider)
@@ -114,7 +114,7 @@ export function SettingsPage() {
         headers: adminToken ? { 'X-Admin-Token': adminToken } : {},
       })
       if (error) throw new Error(apiMessage(error))
-      return data
+      return data as CloudApiSettings
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['cloud-settings'] })

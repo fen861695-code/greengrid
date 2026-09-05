@@ -1,5 +1,6 @@
 import {
   Activity,
+  Brain,
   ClipboardList,
   CloudSun,
   FilePlus2,
@@ -7,6 +8,7 @@ import {
   Leaf,
   Menu,
   Settings,
+  ShieldCheck,
   Sparkles,
   X,
   Zap,
@@ -22,6 +24,8 @@ const navItems = [
   { to: '/carbon', label: '碳信号', icon: CloudSun, end: false },
   { to: '/orders/new', label: '批量下单', icon: FilePlus2, end: false },
   { to: '/orders', label: '订单', icon: ClipboardList, end: true },
+  { to: '/rl-router', label: 'RL 路由器', icon: Brain, end: false },
+  { to: '/compliance', label: '合规报告', icon: ShieldCheck, end: false },
   { to: '/settings', label: '设置', icon: Settings, end: false },
 ]
 

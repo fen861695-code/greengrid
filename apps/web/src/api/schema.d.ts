@@ -21,6 +21,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/signals/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Signals Calendar */
+        get: operations["signals_calendar_api_v1_signals_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/signals/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Signals Regions */
+        get: operations["signals_regions_api_v1_signals_regions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/previews": {
         parameters: {
             query?: never;
@@ -32,6 +66,78 @@ export interface paths {
         put?: never;
         /** Previews */
         post: operations["previews_api_v1_previews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recommendations */
+        post: operations["recommendations_api_v1_recommendations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chat Endpoint */
+        post: operations["chat_endpoint_api_v1_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/cloud-api": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cloud Api Settings */
+        get: operations["get_cloud_api_settings_api_v1_settings_cloud_api_get"];
+        /** Update Cloud Api Settings */
+        put: operations["update_cloud_api_settings_api_v1_settings_cloud_api_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/admin-token-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Token Status
+         * @description Check whether the provided admin token is valid.
+         */
+        get: operations["admin_token_status_api_v1_settings_admin_token_status_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -192,6 +298,410 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/electricity/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Overview */
+        get: operations["electricity_overview_api_v1_electricity_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Price */
+        get: operations["electricity_price_api_v1_electricity_price_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Load */
+        get: operations["electricity_load_api_v1_electricity_load_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/strategy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Strategy */
+        get: operations["electricity_strategy_api_v1_electricity_strategy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Contracts */
+        get: operations["electricity_contracts_api_v1_electricity_contracts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/green": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Green */
+        get: operations["electricity_green_api_v1_electricity_green_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/demand-response": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Demand Response */
+        get: operations["electricity_demand_response_api_v1_electricity_demand_response_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Settlement */
+        get: operations["electricity_settlement_api_v1_electricity_settlement_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/workbench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Electricity Workbench */
+        get: operations["electricity_workbench_api_v1_electricity_workbench_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/feishu/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feishu Agents */
+        get: operations["feishu_agents_api_v1_electricity_feishu_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/feishu/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feishu Messages */
+        get: operations["feishu_messages_api_v1_electricity_feishu_messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity/feishu/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Feishu Ask */
+        post: operations["feishu_ask_api_v1_electricity_feishu_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rl/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rl Status
+         * @description RL router runtime status, synced with the enabled model catalog.
+         */
+        get: operations["rl_status_api_v1_rl_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rl/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rl Decisions
+         * @description Most recent RL routing decisions (newest first).
+         */
+        get: operations["rl_decisions_api_v1_rl_decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rl/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rl Set Mode
+         * @description Switch the RL router operating mode (disabled/shadow/advisory/autonomous).
+         */
+        post: operations["rl_set_mode_api_v1_rl_mode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rl/train": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rl Train
+         * @description Trigger one PPO training step using the collected transition buffer.
+         */
+        post: operations["rl_train_api_v1_rl_train_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compliance/ai-act": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compliance Ai Act
+         * @description Generate the EU AI Act compliance assessment for the GreenGrid platform.
+         */
+        get: operations["compliance_ai_act_api_v1_compliance_ai_act_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compliance/ai-act/markdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compliance Ai Act Markdown
+         * @description Download the EU AI Act compliance report as Markdown.
+         */
+        get: operations["compliance_ai_act_markdown_api_v1_compliance_ai_act_markdown_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passports/{passport_id}/c2pa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Passport C2Pa
+         * @description Build a signed (simulated HMAC-SHA256) C2PA manifest for a token passport.
+         */
+        get: operations["passport_c2pa_api_v1_passports__passport_id__c2pa_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Concierge Chat
+         * @description Send a message to the GreenConcierge agent.
+         */
+        post: operations["concierge_chat_api_v1_concierge_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Concierge Reset
+         * @description Reset conversation history for a session.
+         */
+        post: operations["concierge_reset_api_v1_concierge_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Concierge Health
+         * @description Check concierge agent status.
+         */
+        get: operations["concierge_health_api_v1_concierge_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -254,6 +764,192 @@ export interface components {
             /** Deadline */
             deadline?: string | null;
         };
+        /** CarbonCalendarDay */
+        CarbonCalendarDay: {
+            /** Date */
+            date: string;
+            /** Hours */
+            hours: components["schemas"]["CarbonCalendarHour"][];
+        };
+        /** CarbonCalendarHour */
+        CarbonCalendarHour: {
+            /** Hour */
+            hour: number;
+            /** Carbon G Per Kwh */
+            carbon_g_per_kwh: number;
+            /** Price Micro Rmb Per Kwh */
+            price_micro_rmb_per_kwh: number;
+            /** Renewable Share Bps */
+            renewable_share_bps: number;
+        };
+        /** CarbonCalendarResponse */
+        CarbonCalendarResponse: {
+            /** Region */
+            region: string;
+            /** Signal Version */
+            signal_version: string;
+            /** Days */
+            days: components["schemas"]["CarbonCalendarDay"][];
+        };
+        /** ChatMessage */
+        ChatMessage: {
+            /** Role */
+            role: string;
+            /** Content */
+            content: string;
+        };
+        /** ChatRequest */
+        ChatRequest: {
+            /** Model Id */
+            model_id: string;
+            /** Messages */
+            messages: components["schemas"]["ChatMessage"][];
+            /**
+             * Max Output Tokens
+             * @default 1024
+             */
+            max_output_tokens: number;
+            /**
+             * Temperature
+             * @default 0.7
+             */
+            temperature: number;
+        };
+        /** ChatResponse */
+        ChatResponse: {
+            /** Model Id */
+            model_id: string;
+            /** Model Name */
+            model_name: string;
+            /** Reply */
+            reply: string;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Estimated Price Micro Rmb */
+            estimated_price_micro_rmb: number;
+            /** Estimated Energy Micro Wh */
+            estimated_energy_micro_wh: number;
+            /** Estimated Carbon Micro G */
+            estimated_carbon_micro_g: number;
+            /** Inference Source */
+            inference_source: string;
+        };
+        /** CloudApiProviderStatus */
+        CloudApiProviderStatus: {
+            /** Provider */
+            provider: string;
+            /** Label */
+            label: string;
+            /** Configured */
+            configured: boolean;
+            /** Key Preview */
+            key_preview?: string | null;
+            /** Default Base Url */
+            default_base_url: string;
+        };
+        /** CloudApiSettingsResponse */
+        CloudApiSettingsResponse: {
+            /** Providers */
+            providers: components["schemas"]["CloudApiProviderStatus"][];
+            /** Timeout Seconds */
+            timeout_seconds: number;
+        };
+        /** CloudApiSettingsUpdate */
+        CloudApiSettingsUpdate: {
+            /** Openai Api Key */
+            openai_api_key?: string | null;
+            /** Anthropic Api Key */
+            anthropic_api_key?: string | null;
+            /** Deepseek Api Key */
+            deepseek_api_key?: string | null;
+            /** Alibaba Api Key */
+            alibaba_api_key?: string | null;
+            /** Bytedance Api Key */
+            bytedance_api_key?: string | null;
+            /** Google Api Key */
+            google_api_key?: string | null;
+            /** Openai Base Url */
+            openai_base_url?: string | null;
+            /** Anthropic Base Url */
+            anthropic_base_url?: string | null;
+            /** Deepseek Base Url */
+            deepseek_base_url?: string | null;
+            /** Alibaba Base Url */
+            alibaba_base_url?: string | null;
+            /** Bytedance Base Url */
+            bytedance_base_url?: string | null;
+            /** Google Base Url */
+            google_base_url?: string | null;
+            /** Timeout Seconds */
+            timeout_seconds?: number | null;
+        };
+        /**
+         * ConciergeChatRequest
+         * @description User chat request to the concierge agent.
+         */
+        ConciergeChatRequest: {
+            /**
+             * Session Id
+             * @description Session ID for conversation history isolation
+             * @default default
+             */
+            session_id: string;
+            /**
+             * Message
+             * @description User message
+             */
+            message: string;
+        };
+        /**
+         * ConciergeChatResponse
+         * @description Concierge agent reply.
+         */
+        ConciergeChatResponse: {
+            /** Session Id */
+            session_id: string;
+            /** Reply */
+            reply: string;
+            /**
+             * Agent Mode
+             * @description Agent mode used: 'llm' (function-calling) or 'rule' (fallback)
+             * @default llm
+             */
+            agent_mode: string;
+            /**
+             * Tools Used
+             * @description Tools called during this turn
+             */
+            tools_used?: string[];
+        };
+        /**
+         * ConciergeHealthResponse
+         * @description Concierge health status.
+         */
+        ConciergeHealthResponse: {
+            /** Status */
+            status: string;
+            /** Llm Available */
+            llm_available: boolean;
+            /** Llm Provider */
+            llm_provider: string;
+            /** Llm Model */
+            llm_model: string;
+        };
+        /**
+         * ConciergeResetRequest
+         * @description Reset a conversation session.
+         */
+        ConciergeResetRequest: {
+            /**
+             * Session Id
+             * @default default
+             */
+            session_id: string;
+        };
         /** CreateOrderRequest */
         CreateOrderRequest: {
             /** Quote Id */
@@ -264,6 +960,24 @@ export interface components {
          * @enum {string}
          */
         ExecutionMode: "immediate" | "flexible";
+        /** GridRegionInfo */
+        GridRegionInfo: {
+            /** Code */
+            code: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Carbon G Per Kwh */
+            carbon_g_per_kwh: number;
+            /** Renewable Share Bps */
+            renewable_share_bps: number;
+        };
+        /** GridRegionResponse */
+        GridRegionResponse: {
+            /** Current */
+            current: string;
+            /** Regions */
+            regions: components["schemas"]["GridRegionInfo"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -293,20 +1007,45 @@ export interface components {
             input_rate_rmb_per_million: string;
             /** Output Rate Rmb Per Million */
             output_rate_rmb_per_million: string;
-            /** @default true */
-            enabled?: boolean;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
             /** Available */
             available: boolean;
             /** Availability Detail */
             availability_detail: string;
-            /** Estimated Tokens Per Second */
-            estimated_tokens_per_second: number;
-            /** Is Task Classifier */
-            is_task_classifier: boolean;
-            /** Official Data Source */
-            official_data_source: string | null;
             /** @default simulated */
             rate_provenance: components["schemas"]["Provenance"];
+            /** Estimated Tokens Per Second */
+            estimated_tokens_per_second: number;
+            /** Energy Wh Per 1K Output */
+            energy_wh_per_1k_output: string;
+            /** Carbon G Per 1K Output */
+            carbon_g_per_1k_output: string;
+            /**
+             * Is Cloud Model
+             * @default false
+             */
+            is_cloud_model: boolean;
+            /**
+             * Is Task Classifier
+             * @default false
+             */
+            is_task_classifier: boolean;
+            /** Official Data Source */
+            official_data_source?: string | null;
+            /**
+             * Energy Provenance
+             * @default estimated
+             */
+            energy_provenance: string;
+            /**
+             * Recommended Batch Size
+             * @default 1
+             */
+            recommended_batch_size: number;
         };
         /**
          * ModelTier
@@ -438,12 +1177,29 @@ export interface components {
             telemetry_provenance: components["schemas"]["Provenance"];
             /** Telemetry Source */
             telemetry_source: string;
+            /**
+             * Inference Source
+             * @default unknown
+             */
+            inference_source: string;
         };
         /**
          * Provenance
          * @enum {string}
          */
         Provenance: "measured" | "estimated" | "simulated";
+        /**
+         * QualityRequirement
+         * @description User-stated quality requirement for the task.
+         * @enum {string}
+         */
+        QualityRequirement: "minimum" | "standard" | "high" | "critical";
+        /**
+         * QualityRiskLevel
+         * @description Assessed quality risk for a model-task pair.
+         * @enum {string}
+         */
+        QualityRiskLevel: "low" | "medium" | "high" | "very_high";
         /** QuoteOption */
         QuoteOption: {
             /** Quote Id */
@@ -517,6 +1273,170 @@ export interface components {
             /** Options */
             options: components["schemas"]["QuoteOption"][];
         };
+        /** RecommendationAlternative */
+        RecommendationAlternative: {
+            /** Model Id */
+            model_id: string;
+            /** Model Name */
+            model_name: string;
+            tier: components["schemas"]["ModelTier"];
+            quality_risk: components["schemas"]["QualityRiskLevel"];
+            /** Estimated Price Rmb */
+            estimated_price_rmb: string;
+            /** Estimated Energy Wh */
+            estimated_energy_wh: string;
+            /** Estimated Carbon G */
+            estimated_carbon_g: string;
+            /** Estimated Execution Seconds */
+            estimated_execution_seconds: number;
+            /** Estimated Wait Seconds */
+            estimated_wait_seconds: number;
+            /** Price Diff Pct */
+            price_diff_pct: string;
+            /** Energy Diff Pct */
+            energy_diff_pct: string;
+            /** Reason Codes */
+            reason_codes: string[];
+        };
+        /**
+         * RecommendationMode
+         * @description User-facing recommendation mode selector.
+         * @enum {string}
+         */
+        RecommendationMode: "smart" | "economy" | "quality" | "manual";
+        /**
+         * RecommendationRequest
+         * @description Request for model recommendation.
+         *
+         *     Note: prompt_preview is used for feature extraction only and is NEVER
+         *     stored in the database or audit log.
+         */
+        RecommendationRequest: {
+            /** @default smart */
+            mode: components["schemas"]["RecommendationMode"];
+            /** @default auto */
+            task_type: components["schemas"]["TaskType"];
+            /** Prompt Preview */
+            prompt_preview?: string | null;
+            /** System Prompt Preview */
+            system_prompt_preview?: string | null;
+            /**
+             * Estimated Input Tokens
+             * @default 128
+             */
+            estimated_input_tokens: number;
+            /**
+             * Estimated Output Tokens
+             * @default 256
+             */
+            estimated_output_tokens: number;
+            /**
+             * Item Count
+             * @default 1
+             */
+            item_count: number;
+            /** @default standard */
+            quality_requirement: components["schemas"]["QualityRequirement"];
+            /** Budget Rmb */
+            budget_rmb?: number | null;
+            /** Deadline */
+            deadline?: string | null;
+            /** @default immediate */
+            execution_mode: components["schemas"]["ExecutionMode"];
+            /** Candidate Model Ids */
+            candidate_model_ids?: string[] | null;
+        };
+        /** RecommendationResponse */
+        RecommendationResponse: {
+            /** Recommendation Id */
+            recommendation_id: string;
+            /** Recommended Model Id */
+            recommended_model_id: string;
+            /** Recommended Model Name */
+            recommended_model_name: string;
+            recommended_tier: components["schemas"]["ModelTier"];
+            recommended_mode: components["schemas"]["RecommendationMode"];
+            recommended_execution_mode: components["schemas"]["ExecutionMode"];
+            quality_risk: components["schemas"]["QualityRiskLevel"];
+            /** Confidence Bps */
+            confidence_bps: number;
+            /** Confidence Label */
+            confidence_label: string;
+            /** Estimated Price Rmb */
+            estimated_price_rmb: string;
+            /** Estimated Energy Wh */
+            estimated_energy_wh: string;
+            /** Estimated Carbon G */
+            estimated_carbon_g: string;
+            /** Estimated Execution Seconds */
+            estimated_execution_seconds: number;
+            /** Estimated Wait Seconds */
+            estimated_wait_seconds: number;
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Reason Summary */
+            reason_summary: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["RecommendationAlternative"][];
+            task_understanding?: components["schemas"]["TaskUnderstandingResponse"] | null;
+            /** Policy Version */
+            policy_version: string;
+            /** Profile Version */
+            profile_version: string;
+            /** @default simulated */
+            provenance: components["schemas"]["Provenance"];
+            /**
+             * Shadow Mode
+             * @default true
+             */
+            shadow_mode: boolean;
+        };
+        /**
+         * TaskType
+         * @description Detected or user-specified task type.
+         * @enum {string}
+         */
+        TaskType: "classification" | "extraction" | "summarization" | "analysis" | "generation" | "code" | "translation" | "auto" | "general";
+        /**
+         * TaskUnderstandingResponse
+         * @description System's natural-language understanding of the user's task.
+         */
+        TaskUnderstandingResponse: {
+            /** Task Type */
+            task_type: string;
+            /** Task Type Label */
+            task_type_label: string;
+            /** Complexity */
+            complexity: string;
+            /** Complexity Label */
+            complexity_label: string;
+            /** Estimated Input Tokens */
+            estimated_input_tokens: number;
+            /** Estimated Output Tokens */
+            estimated_output_tokens: number;
+            /** Estimated Item Count */
+            estimated_item_count: number;
+            /** Output Length Hint */
+            output_length_hint: string;
+            /** Requires Json */
+            requires_json: boolean;
+            /** Recommended Tier */
+            recommended_tier: string;
+            /** Confidence Bps */
+            confidence_bps: number;
+            /** Confidence Label */
+            confidence_label: string;
+            /**
+             * Detected Intents
+             * @default []
+             */
+            detected_intents: string[];
+            /**
+             * Reasoning
+             * @default
+             */
+            reasoning: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -529,6 +1449,13 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** _FeishuAskRequest */
+        _FeishuAskRequest: {
+            /** Question */
+            question: string;
+            /** Agent Key */
+            agent_key?: string | null;
         };
     };
     responses: never;
@@ -559,6 +1486,58 @@ export interface operations {
             };
         };
     };
+    signals_calendar_api_v1_signals_calendar_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                region?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarbonCalendarResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    signals_regions_api_v1_signals_regions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GridRegionResponse"];
+                };
+            };
+        };
+    };
     previews_api_v1_previews_post: {
         parameters: {
             query?: never;
@@ -579,6 +1558,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recommendations_api_v1_recommendations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_endpoint_api_v1_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_cloud_api_settings_api_v1_settings_cloud_api_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudApiSettingsResponse"];
+                };
+            };
+        };
+    };
+    update_cloud_api_settings_api_v1_settings_cloud_api_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudApiSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudApiSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_token_status_api_v1_settings_admin_token_status_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -893,6 +2026,556 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    electricity_overview_api_v1_electricity_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    electricity_price_api_v1_electricity_price_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    electricity_load_api_v1_electricity_load_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    electricity_strategy_api_v1_electricity_strategy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    electricity_contracts_api_v1_electricity_contracts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    electricity_green_api_v1_electricity_green_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    electricity_demand_response_api_v1_electricity_demand_response_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    electricity_settlement_api_v1_electricity_settlement_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    electricity_workbench_api_v1_electricity_workbench_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    feishu_agents_api_v1_electricity_feishu_agents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    feishu_messages_api_v1_electricity_feishu_messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    feishu_ask_api_v1_electricity_feishu_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["_FeishuAskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rl_status_api_v1_rl_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    rl_decisions_api_v1_rl_decisions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rl_set_mode_api_v1_rl_mode_post: {
+        parameters: {
+            query: {
+                mode: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rl_train_api_v1_rl_train_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    compliance_ai_act_api_v1_compliance_ai_act_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    compliance_ai_act_markdown_api_v1_compliance_ai_act_markdown_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    passport_c2pa_api_v1_passports__passport_id__c2pa_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passport_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    concierge_chat_api_v1_concierge_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConciergeChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeChatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    concierge_reset_api_v1_concierge_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConciergeResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    concierge_health_api_v1_concierge_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeHealthResponse"];
                 };
             };
         };

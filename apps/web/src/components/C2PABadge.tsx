@@ -16,7 +16,7 @@ export function C2PABadge({ passportId, compact = false }: C2PABadgeProps) {
         params: { path: { passport_id: passportId } },
       })
       if (error) throw new Error(apiMessage(error))
-      return data as C2PAManifest
+      return data as unknown as C2PAManifest
     },
     enabled: !!passportId,
   })

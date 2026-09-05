@@ -28,9 +28,10 @@ function carbonColor(value: number, min: number, max: number): string {
     { t: 1, r: 239, g: 68, b: 68 },
   ]
   for (let i = 1; i < stops.length; i++) {
-    if (t <= stops[i].t) {
-      const prev = stops[i - 1]
-      const curr = stops[i]
+    const prev = stops[i - 1]
+    const curr = stops[i]
+    if (!prev || !curr) continue
+    if (t <= curr.t) {
       const span = curr.t - prev.t
       const f = span === 0 ? 0 : (t - prev.t) / span
       const r = Math.round(prev.r + (curr.r - prev.r) * f)
@@ -43,7 +44,7 @@ function carbonColor(value: number, min: number, max: number): string {
 }
 
 // Region positions on the SVG map (viewBox 0 0 500 440)
-const REGION_POSITIONS: Record<string, { x: number; y: number; labelX: number; labelY: number; anchor: string }> = {
+const REGION_POSITIONS: Record<string, { x: number; y: number; labelX: number; labelY: number; anchor: 'start' | 'middle' | 'end' | 'inherit' }> = {
   'CN-Northwest':  { x: 130, y: 175, labelX: 100, labelY: 150, anchor: 'end' },
   'CN-North':      { x: 290, y: 155, labelX: 310, labelY: 130, anchor: 'start' },
   'CN-Northeast':  { x: 400, y: 100, labelX: 410, labelY: 75,  anchor: 'start' },

@@ -141,7 +141,7 @@ export function WorkspacePage() {
         item_count: 1,
         quality_requirement: values.qualityRequirement,
         deadline: values.flexible ? new Date(values.deadline).toISOString() : null,
-        execution_mode: values.flexible ? 'flexible' : 'immediate',
+        execution_mode: values.flexible ? 'flexible' as const : 'immediate' as const,
       }
       const { data, error } = await api.POST('/api/v1/recommendations', { body })
       if (error) throw new Error(apiMessage(error))
