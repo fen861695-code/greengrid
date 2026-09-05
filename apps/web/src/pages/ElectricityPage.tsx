@@ -599,6 +599,7 @@ function FeishuTab() {
   const [input, setInput] = useState('')
   const [activeAgent, setActiveAgent] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [liveMode, setLiveMode] = useState<boolean | null>(null)
 
   const loadMessages = async () => {
     try {
@@ -611,9 +612,16 @@ function FeishuTab() {
   useQuery({
     queryKey: ['el-feishu-agents'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/electricity/feishu/agents')
-      const data = await res.json()
+      const [agentsRes, statusRes] = await Promise.all([
+        fetch('/api/v1/electricity/feishu/agents'),
+        fetch('/api/v1/electricity/feishu/status'),
+      ])
+      const data = await agentsRes.json()
       setAgents(data.agents ?? [])
+      try {
+        const status = await statusRes.json()
+        setLiveMode(status.mode === 'live')
+      } catch { /* ignore */ }
       return data
     },
   })
@@ -634,6 +642,7 @@ function FeishuTab() {
       const data = await res.json()
       if (data.messages) setMessages(data.messages)
       if (data.agent) setActiveAgent(data.agent.key)
+      if (data.source) setLiveMode(data.source === 'live')
     } catch { /* ignore */ }
     setLoading(false)
   }
@@ -646,8 +655,19 @@ function FeishuTab() {
   return (
     <div className="el-tab">
       <Card>
-        <h3><MessageSquare size={16} /> 算电协同智能体团队（7人）</h3>
-        <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 14px' }}>点击智能体卡片发起提问，或在下方输入框直接提问（系统自动路由到对应专家）</p>
+        <h3><MessageSquare size={16} /> 算电协同智能体团队（7人）
+          {liveMode !== null && (
+            <span style={{
+              marginLeft: 10, fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 999,
+              color: liveMode ? '#15803d' : '#92400e',
+              background: liveMode ? 'rgba(34,197,94,0.12)' : 'rgba(245,158,11,0.14)',
+              verticalAlign: 'middle',
+            }}>
+              {liveMode ? '● 已接通真实飞书智能体（ai数据中心团队群）' : '○ 离线演示模式（内置话术）'}
+            </span>
+          )}
+        </h3>
+        <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 14px' }}>点击智能体卡片发起提问，或在下方输入框直接提问（系统自动路由到对应专家）{liveMode ? '；真实应答约需 10-30 秒，问答同步出现在飞书群' : ''}</p>
         <div className="el-agent-grid">
           {agents.map(a => (
             <button
@@ -679,7 +699,7 @@ function FeishuTab() {
                 <div className="el-chat-bubble">{m.content}</div>
               </div>
             ))}
-            {loading && <div className="el-chat-msg el-chat-agent"><div className="el-chat-bubble typing">思考中...</div></div>}
+            {loading && <div className="el-chat-msg el-chat-agent"><div className="el-chat-bubble typing">正在调用飞书智能体，真实应答约需 10-30 秒...</div></div>}
           </div>
           <div className="el-chat-input">
             <input

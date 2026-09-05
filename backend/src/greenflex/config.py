@@ -79,6 +79,18 @@ class Settings(BaseSettings):
     # AI Act Compliance (v2)
     ai_act_compliance_enabled: bool = True
 
+    # --- Live Feishu Aily agents (group-thread bridge via local lark-cli) ---
+    # When enabled and chat id + agent open_ids are configured, the Feishu
+    # panel calls the real Aily agents; otherwise it uses offline replies.
+    feishu_live_enabled: bool = False
+    feishu_lark_cli: str | None = None  # auto-detected when unset
+    feishu_chat_id: str | None = None
+    # Format: "policy:ou_xxx,green:ou_yyy" (key matches FEISHU_AGENTS key)
+    feishu_agent_openids: str = ""
+    feishu_identity: str = "user"  # lark-cli identity: user (default) or bot
+    feishu_live_timeout_seconds: float = Field(default=70.0, gt=5, le=180)
+    feishu_live_poll_seconds: float = Field(default=1.5, ge=0.2, le=10)
+
     @property
     def sync_database_url(self) -> str:
         return self.database_url.replace("sqlite+aiosqlite", "sqlite")

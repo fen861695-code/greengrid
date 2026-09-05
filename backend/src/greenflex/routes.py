@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -22,6 +23,7 @@ from greenflex.config import get_settings
 from greenflex.container import ServiceContainer
 from greenflex.db import get_session
 from greenflex.domain import DomainError, ModelTier
+from greenflex.feishu_live import FeishuLiveBridge
 from greenflex.models import ModelRecord, PassportRecord
 from greenflex.rl_router import RLMode, RLRouter
 from greenflex.runtime_settings import validate_api_key
@@ -423,6 +425,12 @@ async def feishu_agents() -> dict[str, Any]:
     return {"agents": electricity.FEISHU_AGENTS}
 
 
+@router.get("/electricity/feishu/status")
+async def feishu_status() -> dict[str, Any]:
+    """Report whether the panel is backed by real Aily agents or simulation."""
+    return FeishuLiveBridge().status()
+
+
 @router.get("/electricity/feishu/messages")
 async def feishu_messages() -> dict[str, Any]:
     return {"messages": electricity.feishu_get_messages()}
@@ -437,7 +445,7 @@ class _FeishuAskRequest(BaseModel):
 async def feishu_ask(req: _FeishuAskRequest) -> dict[str, Any]:
     question = req.question.strip()
     if not question:
-        return {"reply": "请输入您的问题。", "messages": []}
+        return {"reply": "请输入您的问题。", "messages": [], "source": "simulated"}
     # Determine agent: explicit @mention or auto-route by keywords
     agent_key = req.agent_key
     if not agent_key:
@@ -448,12 +456,24 @@ async def feishu_ask(req: _FeishuAskRequest) -> dict[str, Any]:
     )
     # Save user message
     electricity.feishu_send_message("我", question, sender_type="user")
-    # Generate and save agent reply
-    reply = electricity.feishu_agent_reply(agent_key, question)
+    # Prefer the real Aily agent via the lark-cli group-thread bridge;
+    # any failure falls back to offline keyword replies.
+    source = "simulated"
+    latency_ms: int | None = None
+    bridge = FeishuLiveBridge()
+    live = await asyncio.to_thread(bridge.ask, agent["key"], agent["name"], question)
+    if live is not None:
+        reply = live.reply
+        source = "live"
+        latency_ms = live.latency_ms
+    else:
+        reply = electricity.feishu_agent_reply(agent_key, question)
     electricity.feishu_send_message(agent["name"], reply, sender_type="agent", agent_key=agent_key)
     return {
         "agent": agent,
         "reply": reply,
+        "source": source,
+        "latency_ms": latency_ms,
         "messages": electricity.feishu_get_messages(),
     }
 

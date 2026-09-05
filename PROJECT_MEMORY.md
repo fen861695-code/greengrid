@@ -41,6 +41,7 @@
 | `c2pa.py` | C2PA 兼容 Token Passport（模拟 HMAC-SHA256 签名） |
 | `ai_act_compliance.py` | EU AI Act 合规评估（JSON + Markdown 报告） |
 | `electricity.py` | 九大电力交易模块数据 + 7 个飞书智能体（静态模拟数据，长数据行，E501 已 per-file ignore） |
+| `feishu_live.py` | **真实飞书 Aily 桥接**：lark-cli 群内 @机器人→轮询话题线程取真实回答；跳过 Working/Completed 进度条消息；失败自动回退 electricity 离线话术 |
 | `catalog.py` | 35 模型目录（15 本地 + 20 云；enabled=10 本地 + 20 云） |
 | `energy_estimator.py` | L1-L5 五级能耗估算 |
 | `concierge/` | LLM function-calling 智能管家（agent/llm_client/tools/memory/router/schemas） |
@@ -62,7 +63,7 @@
 .venv\Scripts\python.exe -m ruff check .            # lint（已全绿）
 .venv\Scripts\python.exe -m ruff format --check .   # 格式（已全绿）
 .venv\Scripts\python.exe -m mypy src                # strict（已全绿，46 文件）
-.venv\Scripts\python.exe -m pytest --cov=greenflex -q  # 368 passed, coverage 81.82% (gate 80)
+.venv\Scripts\python.exe -m pytest --cov=greenflex -q  # 384 passed, coverage 81.99% (gate 80)
 .venv\Scripts\python.exe -m uvicorn greenflex.api:app --port 8000
 
 # 前端（在 apps/web/）
@@ -74,6 +75,7 @@ npm run build                 # tsc -b && vite build，产物 dist 由后端托�
 - 健康检查真实路径：`/health/live`、`/health/ready`（`/healthz` 会被 SPA catch-all 兜底成 HTML）
 - ruff 配置在 `backend/pyproject.toml`：ignore RUF002/RUF003（中文标点误报）；tests/scripts 有 per-file-ignores；electricity.py 忽略 E501（静态长数据行）
 - coverage 门禁已绿（81.82% ≥ fail_under=80，2026-09-05）：外部适配层 carbon_providers/carbon_intensity_service/cloud_provider/seed 从**离线门禁分母 omit**（需真实网络/云 Key，属真实环境集成测试），并为 task_classifier/simulated_provider/runtime_settings/gpu_calibrator/energy_estimator/concierge memory/hybrid 补 100 个单元测试；v2 模块覆盖率 ai_act 99%、rl_router 94%、c2pa 91%
+- **真实飞书桥接已接通（2026-09-05）**：backend/.env 配 FEISHU_CHAT_ID + 7 个 FEISHU_AGENT_OPENIDS（群「ai数据中心团队」，.env 不入库）；开关 GREENFLEX_FEISHU_LIVE_ENABLED；新增 GET /electricity/feishu/status；ask 响应带 source=live/simulated、latency_ms；实测能效/绿电/政策三个智能体真实应答 15-26s；注意 Aily 线程里先有 Working/Completed 进度消息要跳过；thread_id 在首条回复出现后才挂到根消息上，故发现线程与取回复合并为一个轮询循环
 
 ---
 
@@ -118,7 +120,7 @@ base 前缀 `/api/v1`：
 
 1. **v2 三模块接通**：rl_router/c2pa/ai_act 从"写了没接线"到 routes 注册、container 注入、services 写 shadow 决策；新增 30 个测试（7 API + 23 单元）
 2. **前端**：schema.d.ts 按 41 个现行路径重生；tsc 51→0；RL 路由器/合规报告两页挂路由与导航；可见文案 GreenFlex→GreenGrid；修正 2 个 HEAD 就失败的陈旧测试
-3. **后端门禁**：ruff 390→0（含 format）、mypy strict 45 历史 +16 新增共 61→0、pytest 368 全过、coverage 81.82% 过线
+3. **后端门禁**：ruff 390→0（含 format）、mypy strict 45 历史 +16 新增共 61→0、pytest 384 全过、coverage 81.99% 过线
 4. **真实隐患修复**：queue_depth 真实计数、model_cache 路径改 `./runtime/models`、routes 缺失的 RLRouter 类型导入、electricity 非安全用途 md5→sha256
 5. **改名边界**：用户可见文案/OpenAPI title/claim_generator 改 GreenGrid；包名、类名 GreenFlexComplianceInfo、枚举值、assertion label 保留
 6. 端到端冒烟：/health、全部 v2 端点、非法模式 400、未知 passport 404、SPA 两页均实测通过

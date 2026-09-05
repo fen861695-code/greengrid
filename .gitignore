@@ -63,3 +63,6 @@ Thumbs.db
 backend/doc_fetch.json
 backend/_smoke_*.log
 rl_policy.json
+
+# lark-cli raw response dumps (created during live feishu bridge calls)
+backend/download.txt

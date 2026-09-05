@@ -307,10 +307,9 @@ Qwen2.5 小模型专用任务分类器（MVP 阶段用规则匹配）：
 | 🧠 算力调度与AI优化工程师 | 技术大脑 | 算电协同、弹性任务编排 |
 | ✅ 合规与ESG认证专员 | 合规守门人 | 绿证核销、碳核算、ESG报告 |
 
-- 每个智能体有 3+ 条基于真实数据的专业回复
-- 输入问题自动路由到对应专家（关键词匹配）
-- 群消息流模拟飞书群聊体验
-- API：`POST /api/v1/electricity/feishu/ask`
+- **双模式**：配置 `backend/.env`（群 chat_id + 7 个机器人 open_id）后为真实模式——后端经本机 lark-cli 在飞书群内 @对应 Aily 智能体并轮询话题线程取回真实回答（约 10-30 秒）；未配置或断网时自动回退内置话术的离线演示模式，页面显示当前模式
+- 输入问题自动路由到对应专家（关键词匹配），离线模式每个智能体有 3+ 条基于真实数据的专业回复
+- API：`POST /api/v1/electricity/feishu/ask`（响应含 `source=live/simulated`）、`GET /api/v1/electricity/feishu/status`
 
 ---
 
@@ -479,7 +478,7 @@ GreenGrid/
 | 图表 | Recharts | 3.9 |
 | 数据请求 | TanStack Query + openapi-fetch | 5.10 / 0.15 |
 | AI | OpenAI 兼容 API（function-calling） | — |
-| 质量门禁 | ruff + mypy(strict) + pytest(覆盖率≥80%) + tsc + vitest | 后端 368 用例 / 前端 10 用例 |
+| 质量门禁 | ruff + mypy(strict) + pytest(覆盖率≥80%) + tsc + vitest | 后端 384 用例 / 前端 10 用例 |
 
 ---
 
@@ -517,7 +516,7 @@ A: 数据基于 2026 年 8 月广东电力现货市场**模拟**，政策依据�
 A: 不上传。Key 仅存储在本地服务端内存和浏览器 sessionStorage 中，API 响应只返回脱敏预览。
 
 ### Q: 飞书智能体是真的 AI 吗？
-A：目前接入了我的本地项目接入了飞书aily 飞书智能体可在群里协同工作
+A: 两种模式：配置飞书群与 7 个机器人 open_id（backend/.env）后为**真实模式**，问题经 lark-cli 发到飞书群并由 Aily 智能体在线程内真实回答；未配置/断网时回退为关键词规则回复的离线演示模式，保证答辩现场不依赖网络。
 
 ### Q: 如何部署到服务器？
 A: 后端用 `uvicorn greenflex.api:app --host 0.0.0.0`，前端 `npm run build` 后用 nginx 托管静态文件并反代 /api。生产环境务必添加 HTTPS 和认证。

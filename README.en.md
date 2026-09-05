@@ -47,7 +47,7 @@ GreenGrid merges two systems into a closed loop of **"picking the right model + 
 |--------|-------------|
 | Workspace | Natural-language input, model recommendation, alternative comparison |
 | Electricity Trading | 9 sub-modules: trading desk, market overview, price analysis, load scheduling, trading strategy, contracts, green power, demand response, settlement |
-| Feishu Agents | 7 professional AI agents, group chat stream, auto-routing |
+| Feishu Agents | 7 real Aily agents via lark-cli group-thread bridge (offline keyword fallback), auto-routing |
 | Concierge | LLM function-calling chat for model selection and ordering |
 | Model Playground | Single-model preview, compare price/latency/energy/carbon |
 | Batch Orders | CSV/JSON batch tasks with auto-routing |
@@ -292,8 +292,8 @@ No GPU or Ollama needed — built-in `SimulatedInferenceProvider`:
 | ✅ Compliance & ESG | Compliance Gatekeeper | Green certificates, carbon accounting, ESG reports |
 
 - Each agent has 3+ data-driven expert replies
+- **Two modes**: with backend .env (group chat id + 7 bot open_ids), questions are posted to the real Feishu group via local lark-cli and the Aily agent answer is collected from the message thread (~10-30s); without config or offline, keyword replies are used
 - Questions auto-route by keyword matching
-- Group chat stream simulates Feishu experience
 - API: `POST /api/v1/electricity/feishu/ask`
 
 ---
@@ -445,7 +445,7 @@ Start the backend and visit http://127.0.0.1:8000/docs for interactive Swagger U
 | Charts | Recharts | 3.9 |
 | Data fetching | TanStack Query + openapi-fetch | 5.10 / 0.15 |
 | AI | OpenAI-compatible API (function-calling) | — |
-| Quality gates | ruff + mypy(strict) + pytest(coverage>=80%) + tsc + vitest | 368 backend / 10 frontend tests |
+| Quality gates | ruff + mypy(strict) + pytest(coverage>=80%) + tsc + vitest | 384 backend / 10 frontend tests |
 
 ---
 
@@ -482,7 +482,7 @@ A: It's simulated based on the Guangdong spot market, August 2026 baseline. Poli
 A: Locally only — server memory and browser sessionStorage. API responses return masked previews.
 
 **Q: Are the Feishu agents real AI?**
-A: Currently keyword-based rule replies (MVP), with 3+ expert replies per agent. Can be connected to a real LLM in the future.
+A: Two modes: configured (group + bot ids) = real Aily agents answering in Feishu threads via lark-cli; unconfigured/offline = keyword rule replies as fallback for demos.
 
 **Q: How do I deploy to a server?**
 A: Backend: `uvicorn greenflex.api:app --host 0.0.0.0`. Frontend: `npm run build` then serve with nginx and reverse-proxy /api. Add HTTPS and authentication for production.
