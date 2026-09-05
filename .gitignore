@@ -57,3 +57,9 @@ apps/web/*.js
 !.vscode/settings.json
 .DS_Store
 Thumbs.db
+
+# Offline packages and temporary fetch artifacts
+*.zip
+backend/doc_fetch.json
+backend/_smoke_*.log
+rl_policy.json
