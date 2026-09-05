@@ -3,18 +3,21 @@
 These tools call GreenFlex internal services directly (no HTTP overhead),
 exposing them as LLM function-calling tools.
 """
+
 from __future__ import annotations
 
 import json
 import logging
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from greenflex.container import ServiceContainer
+from greenflex.domain import RecommendationMode
 from greenflex.schemas import (
-    ChatRequest,
     ChatMessage,
+    ChatRequest,
     PreviewRequest,
     RecommendationRequest,
 )
@@ -49,7 +52,7 @@ class ConciergeTools:
     ) -> dict[str, Any]:
         """Analyze a task and return model recommendations with price/energy/carbon."""
         request = RecommendationRequest(
-            mode="smart",
+            mode=RecommendationMode.SMART,
             task_type=task_type,  # type: ignore[arg-type]
             prompt_preview=prompt,
             item_count=item_count,
@@ -126,9 +129,7 @@ class ConciergeTools:
     async def get_carbon_status(self) -> dict[str, Any]:
         """Get current grid carbon intensity and renewable share."""
         signal = self._container.signals.signal_at(
-            __import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            )
+            __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
         )
         region = self._container.signals.region
         return {
@@ -168,9 +169,7 @@ class ConciergeTools:
             "items": items,
         }
 
-    async def chat_with_model(
-        self, message: str, model_id: str | None = None
-    ) -> dict[str, Any]:
+    async def chat_with_model(self, message: str, model_id: str | None = None) -> dict[str, Any]:
         """Send a message to an AI model for a direct response.
 
         Use this when the user wants to chat, ask questions, or get content
@@ -179,6 +178,7 @@ class ConciergeTools:
         # Default to a balanced cloud model if available, else first enabled
         if not model_id:
             from sqlalchemy import select
+
             from greenflex.models import ModelRecord
 
             models = (
@@ -188,11 +188,7 @@ class ConciergeTools:
             ).all()
             # Prefer cloud balanced models for chat
             model_id = next(
-                (
-                    m.id
-                    for m in models
-                    if "cloud" in m.id and m.tier == "balanced"
-                ),
+                (m.id for m in models if "cloud" in m.id and m.tier == "balanced"),
                 models[0].id if models else "gemma3-1b-q4",
             )
 
@@ -221,8 +217,8 @@ class ConciergeTools:
                 "function": {
                     "name": "analyze_task",
                     "description": (
-                        "分析用户的文本处理任务，自动识别任务类型和复杂度，"
-                        "返回推荐模型方案（含价格、能耗、碳排、耗时）。"
+                        "分析用户的文本处理任务，自动识别任务类型和复杂度， "
+                        "返回推荐模型方案（含价格、能耗、碳排、耗时）。 "
                         "用户描述任务、询问推荐、需要报价时调用。"
                     ),
                     "parameters": {
@@ -236,13 +232,8 @@ class ConciergeTools:
                                 "type": "string",
                                 "enum": [
                                     "auto",
-                                    "classification",
-                                    "extraction",
-                                    "summarization",
-                                    "generation",
-                                    "analysis",
-                                    "code",
-                                    "translation",
+                                    "classification extraction summarization generation analysis"
+                                    "code translation",
                                 ],
                                 "description": "任务类型，默认 auto 自动检测",
                             },
@@ -271,7 +262,7 @@ class ConciergeTools:
                 "function": {
                     "name": "chat_with_model",
                     "description": (
-                        "直接与 AI 模型对话，获取回答或生成内容。"
+                        "直接与 AI 模型对话，获取回答或生成内容。 "
                         "当用户想聊天、提问、写东西、翻译（而非需要模型推荐）时调用。"
                     ),
                     "parameters": {
@@ -294,7 +285,9 @@ class ConciergeTools:
                 "type": "function",
                 "function": {
                     "name": "list_models",
-                    "description": "列出所有可用模型及规格（参数量、档位、速度）。用户问有哪些模型时调用。",
+                    "description": (
+                        "列出所有可用模型及规格（参数量、档位、速度）。用户问有哪些模型时调用。"
+                    ),
                     "parameters": {"type": "object", "properties": {}},
                 },
             },
@@ -302,7 +295,9 @@ class ConciergeTools:
                 "type": "function",
                 "function": {
                     "name": "get_carbon_status",
-                    "description": "查询当前电网碳强度和绿电占比。用户问碳排、绿色能源、环保时调用。",
+                    "description": (
+                        "查询当前电网碳强度和绿电占比。用户问碳排、绿色能源、环保时调用。"
+                    ),
                     "parameters": {"type": "object", "properties": {}},
                 },
             },
@@ -310,7 +305,9 @@ class ConciergeTools:
                 "type": "function",
                 "function": {
                     "name": "preview_model",
-                    "description": "用指定模型试跑一条任务，查看实际输出。用户想对比模型效果时调用。",
+                    "description": (
+                        "用指定模型试跑一条任务，查看实际输出。用户想对比模型效果时调用。"
+                    ),
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -358,14 +355,13 @@ class ConciergeTools:
             "preview_model": self.preview_model,
             "get_order_status": self.get_order_status,
         }
-        func = tool_map.get(name)
-        if not func:
+        raw_func = tool_map.get(name)
+        if not raw_func:
             return json.dumps({"error": f"未知工具: {name}"}, ensure_ascii=False)
+        func = cast(Callable[..., Awaitable[Any]], raw_func)
         try:
             result = await func(**arguments)
             return json.dumps(result, ensure_ascii=False, default=str)
         except Exception as e:
             logger.exception("Tool execution failed: %s", name)
-            return json.dumps(
-                {"error": f"工具执行失败: {e}"}, ensure_ascii=False
-            )
+            return json.dumps({"error": f"工具执行失败: {e}"}, ensure_ascii=False)

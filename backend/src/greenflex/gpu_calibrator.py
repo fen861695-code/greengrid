@@ -9,12 +9,13 @@ Implements the "calibrate one model, benefit all models" mechanism:
 This solves the core problem: user can only run a few models locally, but
 those measurements calibrate the entire model catalog's energy estimates.
 """
+
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Sequence
+from datetime import UTC, datetime
 
 from greenflex.domain import EnergyDataProvenance
 from greenflex.energy_estimator import EnergyEstimator, _normalize_gpu_name
@@ -121,7 +122,7 @@ class GpuCalibrator:
         compute_tflops_fp16: float | None = None,
     ) -> GpuEnergyProfileRecord:
         """Create or update a GpuEnergyProfileRecord."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         gpu = _normalize_gpu_name(gpu_model)
         existing = self._profiles.get(gpu)
 

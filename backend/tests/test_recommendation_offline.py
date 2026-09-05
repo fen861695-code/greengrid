@@ -3,6 +3,7 @@
 运行评估脚本中的全部标注用例，断言核心指标达标。
 用法: pytest tests/test_recommendation_offline.py -v
 """
+
 from __future__ import annotations
 
 import sys
@@ -12,14 +13,15 @@ from pathlib import Path
 _SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from evaluate_recommendation import (  # noqa: E402
+from datetime import UTC
+
+import pytest
+from evaluate_recommendation import (
     EVAL_CASES,
     RecommendationEvaluator,
     build_models,
     generate_report,
 )
-
-import pytest  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -99,20 +101,34 @@ class TestOfflineEvaluationMetrics:
 class TestTaskTypeCoverage:
     """各任务类型都有足够覆盖且表现合理。"""
 
-    @pytest.mark.parametrize("task_type", [
-        "classification", "extraction", "summarization",
-        "analysis", "generation", "code", "auto",
-    ])
+    @pytest.mark.parametrize(
+        "task_type",
+        [
+            "classification",
+            "extraction",
+            "summarization",
+            "analysis",
+            "generation",
+            "code",
+            "auto",
+        ],
+    )
     def test_task_type_has_cases(self, report, task_type):
         assert task_type in report["by_task_type"], f"缺少 {task_type} 类型用例"
-        assert report["by_task_type"][task_type]["total"] >= 2, (
-            f"{task_type} 用例数不足"
-        )
+        assert report["by_task_type"][task_type]["total"] >= 2, f"{task_type} 用例数不足"
 
-    @pytest.mark.parametrize("task_type", [
-        "classification", "extraction", "summarization",
-        "analysis", "generation", "code", "auto",
-    ])
+    @pytest.mark.parametrize(
+        "task_type",
+        [
+            "classification",
+            "extraction",
+            "summarization",
+            "analysis",
+            "generation",
+            "code",
+            "auto",
+        ],
+    )
     def test_task_type_hit_rate(self, report, task_type):
         d = report["by_task_type"][task_type]
         rate = d["tier_hit"] / d["total"] * 100
@@ -123,9 +139,10 @@ class TestModeBehavior:
     """各推荐模式行为正确。"""
 
     def test_economy_mode_picks_cheapest(self, models):
-        from greenflex.domain import RecommendationMode, TaskType, QualityRequirement
+        from datetime import datetime
+
+        from greenflex.domain import QualityRequirement, RecommendationMode, TaskType
         from greenflex.ports import RecommendationInput
-        from datetime import datetime, timezone
 
         evaluator = RecommendationEvaluator(models)
         req = RecommendationInput(
@@ -137,7 +154,7 @@ class TestModeBehavior:
             quality_requirement=QualityRequirement.STANDARD,
         )
         result = evaluator.policy.recommend(
-            request=req, available_models=models, now=datetime.now(timezone.utc)
+            request=req, available_models=models, now=datetime.now(UTC)
         )
         all_prices = [result.estimated_price_micro_rmb] + [
             a.estimated_price_micro_rmb for a in result.alternatives
@@ -145,9 +162,10 @@ class TestModeBehavior:
         assert result.estimated_price_micro_rmb <= min(all_prices)
 
     def test_quality_mode_picks_quality_tier(self, models):
-        from greenflex.domain import RecommendationMode, TaskType, QualityRequirement
+        from datetime import datetime
+
+        from greenflex.domain import QualityRequirement, RecommendationMode, TaskType
         from greenflex.ports import RecommendationInput
-        from datetime import datetime, timezone
 
         evaluator = RecommendationEvaluator(models)
         req = RecommendationInput(
@@ -159,7 +177,7 @@ class TestModeBehavior:
             quality_requirement=QualityRequirement.STANDARD,
         )
         result = evaluator.policy.recommend(
-            request=req, available_models=models, now=datetime.now(timezone.utc)
+            request=req, available_models=models, now=datetime.now(UTC)
         )
         assert result.recommended_tier == "quality"
 
@@ -168,9 +186,10 @@ class TestComplexityIntegration:
     """复杂度接入验证 — 确保 3D 矩阵生效。"""
 
     def test_high_complexity_analysis_not_economy(self, models):
-        from greenflex.domain import TaskType, QualityRequirement, RecommendationMode
+        from datetime import datetime
+
+        from greenflex.domain import QualityRequirement, RecommendationMode, TaskType
         from greenflex.ports import RecommendationInput
-        from datetime import datetime, timezone
 
         evaluator = RecommendationEvaluator(models)
         req = RecommendationInput(
@@ -182,16 +201,22 @@ class TestComplexityIntegration:
             quality_requirement=QualityRequirement.HIGH,
         )
         result = evaluator.policy.recommend(
-            request=req, available_models=models, now=datetime.now(timezone.utc)
+            request=req, available_models=models, now=datetime.now(UTC)
         )
         assert result.recommended_tier != "economy", (
             f"高复杂度分析任务不应选 economy, 实际 {result.recommended_tier}"
         )
 
     def test_large_input_summarization_high_risk(self, models):
-        from greenflex.domain import TaskType, QualityRiskLevel, RecommendationMode, QualityRequirement
+        from datetime import datetime
+
+        from greenflex.domain import (
+            QualityRequirement,
+            QualityRiskLevel,
+            RecommendationMode,
+            TaskType,
+        )
         from greenflex.ports import RecommendationInput
-        from datetime import datetime, timezone
 
         evaluator = RecommendationEvaluator(models)
         req = RecommendationInput(
@@ -203,21 +228,25 @@ class TestComplexityIntegration:
             quality_requirement=QualityRequirement.STANDARD,
         )
         result = evaluator.policy.recommend(
-            request=req, available_models=models, now=datetime.now(timezone.utc)
+            request=req, available_models=models, now=datetime.now(UTC)
         )
         # 大输入摘要任务，economy 档风险应为 HIGH/VERY_HIGH
-        econ_alt = next(
-            (a for a in result.alternatives if a.tier == "economy"), None
-        )
+        econ_alt = next((a for a in result.alternatives if a.tier == "economy"), None)
         if econ_alt:
-            assert econ_alt.quality_risk in (
-                QualityRiskLevel.HIGH, QualityRiskLevel.VERY_HIGH
-            ), f"大输入摘要 economy 风险应为 HIGH, 实际 {econ_alt.quality_risk}"
+            assert econ_alt.quality_risk in (QualityRiskLevel.HIGH, QualityRiskLevel.VERY_HIGH), (
+                f"大输入摘要 economy 风险应为 HIGH, 实际 {econ_alt.quality_risk}"
+            )
 
     def test_long_output_generation_not_low_risk(self, models):
-        from greenflex.domain import TaskType, QualityRiskLevel, RecommendationMode, QualityRequirement
+        from datetime import datetime
+
+        from greenflex.domain import (
+            QualityRequirement,
+            QualityRiskLevel,
+            RecommendationMode,
+            TaskType,
+        )
         from greenflex.ports import RecommendationInput
-        from datetime import datetime, timezone
 
         evaluator = RecommendationEvaluator(models)
         req = RecommendationInput(
@@ -229,7 +258,7 @@ class TestComplexityIntegration:
             quality_requirement=QualityRequirement.STANDARD,
         )
         result = evaluator.policy.recommend(
-            request=req, available_models=models, now=datetime.now(timezone.utc)
+            request=req, available_models=models, now=datetime.now(UTC)
         )
         assert result.quality_risk != QualityRiskLevel.LOW, (
             f"长输出生成任务风险不应为 LOW, 实际 {result.quality_risk}"

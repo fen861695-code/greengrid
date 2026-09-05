@@ -11,12 +11,13 @@ Preference order for function-calling quality:
 3. Alibaba (Qwen)
 4. ByteDance (Doubao)
 """
+
 from __future__ import annotations
 
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -72,7 +73,7 @@ class ConciergeLLM:
     def _get_key(self, provider: str) -> str:
         """Get API key: runtime store (env + UI override) > env var."""
         if self._runtime_settings is not None:
-            return self._runtime_settings.get_api_key(provider)
+            return cast(str, self._runtime_settings.get_api_key(provider))
         # Fallback: env vars only
         env_map = {
             "openai": self._settings.openai_api_key,
@@ -111,7 +112,7 @@ class ConciergeLLM:
                 tool_calls=[],
             )
 
-        api_key, base_url, model, provider = resolved
+        api_key, base_url, model, _provider = resolved
         url = f"{base_url}/chat/completions"
         headers = {
             "Content-Type": "application/json",
@@ -143,8 +144,6 @@ class ConciergeLLM:
                     args = json.loads(func["arguments"])
                 except (json.JSONDecodeError, TypeError):
                     args = {}
-                tool_calls.append(
-                    ToolCall(id=tc["id"], name=func["name"], arguments=args)
-                )
+                tool_calls.append(ToolCall(id=tc["id"], name=func["name"], arguments=args))
 
         return LLMResponse(content=msg.get("content"), tool_calls=tool_calls)

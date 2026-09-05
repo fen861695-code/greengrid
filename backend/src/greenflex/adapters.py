@@ -5,8 +5,7 @@ import contextlib
 import shutil
 import statistics
 from collections.abc import AsyncGenerator
-from datetime import datetime, timezone
-UTC = timezone.utc
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx

@@ -2,24 +2,27 @@
 End-to-end verification for usage document.
 Runs real API calls and saves verified results.
 """
+
 import json
-import urllib.request
 import urllib.error
-import time
+import urllib.request
 
 BASE = "http://127.0.0.1:8000"
+
 
 def api(method, path, body=None, headers=None):
     url = BASE + path
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body else None
     h = {"Content-Type": "application/json"}
-    if headers: h.update(headers)
+    if headers:
+        h.update(headers)
     req = urllib.request.Request(url, data=data, headers=h, method=method)
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read().decode("utf-8"))
+
 
 results = {}
 
@@ -50,32 +53,43 @@ prompts = [
 ]
 rec_results = []
 for prompt, desc in prompts:
-    s, r = api("POST", "/api/v1/recommendations", {
-        "mode": "smart", "task_type": "auto",
-        "prompt_preview": prompt,
-        "quality_requirement": "standard",
-        "execution_mode": "immediate",
-    })
+    s, r = api(
+        "POST",
+        "/api/v1/recommendations",
+        {
+            "mode": "smart",
+            "task_type": "auto",
+            "prompt_preview": prompt,
+            "quality_requirement": "standard",
+            "execution_mode": "immediate",
+        },
+    )
     tu = r.get("task_understanding", {})
-    rec_results.append({
-        "prompt": prompt,
-        "expected": desc,
-        "task_type": tu.get("task_type_label", "?"),
-        "tier": r.get("recommended_tier", "?"),
-        "model": r.get("recommended_model_name", "?"),
-        "price_rmb": r.get("estimated_price_rmb", 0),
-        "energy_wh": r.get("estimated_energy_wh", 0),
-        "carbon_g": r.get("estimated_carbon_g", 0),
-        "confidence": tu.get("confidence_label", "?"),
-        "alternatives_count": len(r.get("alternatives", [])),
-    })
+    rec_results.append(
+        {
+            "prompt": prompt,
+            "expected": desc,
+            "task_type": tu.get("task_type_label", "?"),
+            "tier": r.get("recommended_tier", "?"),
+            "model": r.get("recommended_model_name", "?"),
+            "price_rmb": r.get("estimated_price_rmb", 0),
+            "energy_wh": r.get("estimated_energy_wh", 0),
+            "carbon_g": r.get("estimated_carbon_g", 0),
+            "confidence": tu.get("confidence_label", "?"),
+            "alternatives_count": len(r.get("alternatives", [])),
+        }
+    )
 results["recommendations"] = rec_results
 
 # 3. AI Chat (simulated)
-s, chat = api("POST", "/api/v1/chat", {
-    "model_id": "gemma3-1b-q4",
-    "messages": [{"role": "user", "content": "什么是绿色算力？"}],
-})
+s, chat = api(
+    "POST",
+    "/api/v1/chat",
+    {
+        "model_id": "gemma3-1b-q4",
+        "messages": [{"role": "user", "content": "什么是绿色算力？"}],
+    },
+)
 results["chat"] = {
     "status": s,
     "model": chat.get("model_name"),
@@ -90,11 +104,15 @@ results["chat"] = {
 }
 
 # 4. Model preview/comparison
-s, prev = api("POST", "/api/v1/previews", {
-    "model_id": "gemma3-1b-q4",
-    "prompt": "用一句话解释机器学习",
-    "max_output_tokens": 64,
-})
+s, prev = api(
+    "POST",
+    "/api/v1/previews",
+    {
+        "model_id": "gemma3-1b-q4",
+        "prompt": "用一句话解释机器学习",
+        "max_output_tokens": 64,
+    },
+)
 results["preview"] = {
     "status": s,
     "latency_ms": prev.get("latency_ms"),
@@ -112,14 +130,26 @@ results["carbon_signals"] = {
     "regions": len(regions.get("regions", [])),
     "region_names": [r["name_zh"] for r in regions.get("regions", [])],
     "calendar_hours": len(cal) if isinstance(cal, list) else 0,
-    "east_china_carbon": next((r["carbon_g_per_kwh"] for r in regions.get("regions",[]) if r["code"]=="CN-East"), None),
+    "east_china_carbon": next(
+        (r["carbon_g_per_kwh"] for r in regions.get("regions", []) if r["code"] == "CN-East"), None
+    ),
 }
 
 # 6. Security verification
-s, r1 = api("POST", "/api/v1/chat", {"model_id": "fake-model", "messages": [{"role":"user","content":"hi"}]})
+s, r1 = api(
+    "POST",
+    "/api/v1/chat",
+    {"model_id": "fake-model", "messages": [{"role": "user", "content": "hi"}]},
+)
 s, r2 = api("PUT", "/api/v1/settings/cloud-api", {"openai_api_key": "sk-test"})
-s, r3 = api("PUT", "/api/v1/settings/cloud-api", {"openai_api_key": "sk-test"}, {"X-Admin-Token": "wrong"})
-s, r4 = api("POST", "/api/v1/previews", {"model_id": "qwen2.5-0.5b-q4", "prompt": "test", "max_output_tokens": 64})
+s, r3 = api(
+    "PUT", "/api/v1/settings/cloud-api", {"openai_api_key": "sk-test"}, {"X-Admin-Token": "wrong"}
+)
+s, r4 = api(
+    "POST",
+    "/api/v1/previews",
+    {"model_id": "qwen2.5-0.5b-q4", "prompt": "test", "max_output_tokens": 64},
+)
 results["security"] = {
     "invalid_model_returns_404": r1.get("code") == "model_not_found",
     "no_token_returns_401": r2.get("code") == "admin_token_required",
@@ -128,9 +158,13 @@ results["security"] = {
 }
 
 # 7. Quote flow
-s, quote = api("POST", "/api/v1/quotes", {
-    "items": [{"client_item_id": "item-1", "prompt": "总结这篇文章", "max_output_tokens": 256}],
-})
+s, quote = api(
+    "POST",
+    "/api/v1/quotes",
+    {
+        "items": [{"client_item_id": "item-1", "prompt": "总结这篇文章", "max_output_tokens": 256}],
+    },
+)
 results["quote"] = {
     "status": s,
     "quote_id": quote.get("quote_id", "?")[:8] + "...",

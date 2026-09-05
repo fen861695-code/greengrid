@@ -9,15 +9,14 @@ Supports multiple backends with graceful degradation:
 All providers implement the EnergySignalProvider port so they can be
 used interchangeably with the existing SyntheticEnergySignalProvider.
 """
+
 from __future__ import annotations
 
-import json
 import logging
-import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, ClassVar
 
 import httpx
 
@@ -68,7 +67,7 @@ class ElectricityMapsProvider:
 
         try:
             signal = self._fetch_live()
-            self._cache[cache_key] = _CachedSignal(signal=signal, fetched_at=datetime.now(timezone.utc))
+            self._cache[cache_key] = _CachedSignal(signal=signal, fetched_at=datetime.now(UTC))
             return signal
         except Exception as exc:
             logger.warning("Electricity Maps fetch failed: %s", exc)
@@ -108,8 +107,8 @@ class ElectricityMapsProvider:
         renewable = self._estimate_renewable_share(data)
 
         interval_start = datetime.fromisoformat(
-            data.get("datetime", datetime.now(timezone.utc).isoformat())
-        ).replace(tzinfo=timezone.utc)
+            data.get("datetime", datetime.now(UTC).isoformat())
+        ).replace(tzinfo=UTC)
 
         return EnergySignal(
             interval_start=interval_start,
@@ -154,8 +153,8 @@ class ElectricityMapsProvider:
         slot = instant.replace(minute=(instant.minute // 15) * 15, second=0, microsecond=0)
         return f"{self._zone}:{slot.isoformat()}"
 
-    def _is_expired(self, cached: "_CachedSignal") -> bool:
-        return datetime.now(timezone.utc) - cached.fetched_at > self._cache_ttl
+    def _is_expired(self, cached: _CachedSignal) -> bool:
+        return datetime.now(UTC) - cached.fetched_at > self._cache_ttl
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +223,7 @@ class DynLCAProvider:
 
     # Default provincial grid factors (gCO2/kWh, 2023 baseline)
     # Source: CEPD (China Electricity Planning & Design Institute)
-    _PROVINCIAL_BASELINE: dict[str, int] = {
+    _PROVINCIAL_BASELINE: ClassVar[dict[str, int]] = {
         "CN-HB": 870,  # Hebei (coal-heavy)
         "CN-SD": 810,  # Shandong
         "CN-SX": 880,  # Shanxi

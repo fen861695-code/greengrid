@@ -3,6 +3,7 @@
 In-memory storage with automatic truncation. Can be swapped for Redis/SQLite
 in the future without changing the agent interface.
 """
+
 from __future__ import annotations
 
 import time
@@ -43,14 +44,10 @@ class ConversationMemory:
         self._system_prompt = system_prompt
         self._sessions: dict[str, list[Message]] = defaultdict(list)
 
-    def add(
-        self, session_id: str, role: str, content: str | None = None, **kwargs: Any
-    ) -> None:
+    def add(self, session_id: str, role: str, content: str | None = None, **kwargs: Any) -> None:
         if content and len(content) > _MAX_MESSAGE_CHARS:
             content = content[:_MAX_MESSAGE_CHARS] + "\n...(truncated)"
-        self._sessions[session_id].append(
-            Message(role=role, content=content, **kwargs)
-        )
+        self._sessions[session_id].append(Message(role=role, content=content, **kwargs))
         self._truncate(session_id)
 
     def add_raw(self, session_id: str, message: Message) -> None:
@@ -61,9 +58,7 @@ class ConversationMemory:
 
     def get_messages(self, session_id: str) -> list[dict[str, Any]]:
         history = self._sessions.get(session_id, [])
-        return [{"role": "system", "content": self._system_prompt}] + [
-            m.to_dict() for m in history
-        ]
+        return [{"role": "system", "content": self._system_prompt}] + [m.to_dict() for m in history]
 
     def clear(self, session_id: str) -> None:
         self._sessions.pop(session_id, None)
@@ -72,7 +67,5 @@ class ConversationMemory:
         history = self._sessions[session_id]
         max_messages = _MAX_TURNS * 2 + 4
         while len(history) > max_messages:
-            first_user_idx = next(
-                (i for i, m in enumerate(history) if m.role == "user"), 0
-            )
+            first_user_idx = next((i for i, m in enumerate(history) if m.role == "user"), 0)
             del history[: first_user_idx + 1]

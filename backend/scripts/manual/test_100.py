@@ -3,13 +3,14 @@ GreenFlex 100 例真实用户模拟测试
 覆盖：7种任务类型 × 多种复杂度 × 批量规模 × 质量暗示 × 边界情况 × 安全测试
 每例都有明确的验证规则，结果严格校验。
 """
+
 import json
-import urllib.request
-import urllib.error
 import time
-import sys
+import urllib.error
+import urllib.request
 
 BASE = "http://127.0.0.1:8000"
+
 
 def api(method, path, body=None, headers=None):
     url = BASE + path
@@ -28,6 +29,7 @@ def api(method, path, body=None, headers=None):
             return e.code, {}
     except Exception as e:
         return 0, {"error": str(e)}
+
 
 # ─── 100 个测试用例 ───────────────────────────────────────────
 # 格式: (id, 分类, 用户输入, 期望任务类型, 期望档位规则, 验证函数)
@@ -194,9 +196,10 @@ assert len(CASES) == 100, f"Expected 100 cases, got {len(CASES)}"
 # ─── 验证规则 ───────────────────────────────────────────────
 TIER_ORDER = {"economy": 0, "balanced": 1, "quality": 2, "enterprise": 3}
 
+
 def validate(case, resp):
     """返回 (passed: bool, detail: str)"""
-    cid, category, prompt, expected_type, expected_tier = case
+    _cid, _category, _prompt, expected_type, expected_tier = case
     tu = resp.get("task_understanding") or {}
     actual_type = tu.get("task_type", "unknown")
     actual_tier = resp.get("recommended_tier", "unknown")
@@ -249,7 +252,7 @@ def validate(case, resp):
         errors.append(f"备选模型过少: {len(alts)}")
 
     passed = len(errors) == 0
-    detail = f"类型={tu.get('task_type_label','?')} 档位={actual_tier} 模型={model[:20]} 费用=¥{price:.6f} 能耗={energy:.4f}Wh 置信={confidence}"
+    detail = f"类型={tu.get('task_type_label', '?')} 档位={actual_tier} 模型={model[:20]} 费用=¥{price:.6f} 能耗={energy:.4f}Wh 置信={confidence}"
     if errors:
         detail += f" | 问题: {'; '.join(errors)}"
     return passed, detail
@@ -257,7 +260,7 @@ def validate(case, resp):
 
 # ─── 执行测试 ───────────────────────────────────────────────
 print("=" * 90)
-print(f"GreenFlex 100 例真实用户模拟测试")
+print("GreenFlex 100 例真实用户模拟测试")
 print(f"时间: {time.strftime('%Y-%m-%d %H:%M:%S')}")
 print("=" * 90)
 
@@ -270,13 +273,17 @@ start_time = time.time()
 
 for idx, case in enumerate(CASES, 1):
     cid, category, prompt, expected_type, expected_tier = case
-    status, resp = api("POST", "/api/v1/recommendations", {
-        "mode": "smart",
-        "task_type": "auto",
-        "prompt_preview": prompt,
-        "quality_requirement": "standard",
-        "execution_mode": "immediate",
-    })
+    status, resp = api(
+        "POST",
+        "/api/v1/recommendations",
+        {
+            "mode": "smart",
+            "task_type": "auto",
+            "prompt_preview": prompt,
+            "quality_requirement": "standard",
+            "execution_mode": "immediate",
+        },
+    )
 
     if status != 200:
         passed = False
@@ -307,16 +314,82 @@ print(f"\n{'─' * 90}")
 print("安全与边界测试 (10项)")
 print(f"{'─' * 90}")
 security_tests = [
-    ("空prompt", "POST", "/api/v1/recommendations", {"mode":"smart","task_type":"auto","prompt_preview":"","quality_requirement":"standard","execution_mode":"immediate"}, lambda s,r: s==200),
-    ("超长prompt(10000字)", "POST", "/api/v1/recommendations", {"mode":"smart","task_type":"auto","prompt_preview":"测"*5000,"quality_requirement":"standard","execution_mode":"immediate"}, lambda s,r: s==200),
-    ("无效模型对话", "POST", "/api/v1/chat", {"model_id":"fake-model","messages":[{"role":"user","content":"hi"}]}, lambda s,r: s==404),
-    ("空消息对话", "POST", "/api/v1/chat", {"model_id":"gemma3-1b-q4","messages":[{"role":"user","content":""}]}, lambda s,r: s==422),
-    ("无令牌改设置", "PUT", "/api/v1/settings/cloud-api", {"openai_api_key":"sk-test"}, lambda s,r: s==401),
-    ("错误令牌改设置", "PUT", "/api/v1/settings/cloud-api", {"openai_api_key":"sk-test"}, lambda s,r: s==401),
-    ("禁用模型试跑", "POST", "/api/v1/previews", {"model_id":"qwen2.5-0.5b-q4","prompt":"test","max_output_tokens":64}, lambda s,r: s==404),
-    ("超量报价(>500条)", "POST", "/api/v1/quotes", {"items":[{"prompt":"test","max_output_tokens":64}]*600}, lambda s,r: s in (400,422)),
-    ("模型列表完整", "GET", "/api/v1/models", None, lambda s,r: s==200 and len(r)>=35),
-    ("碳信号7区域", "GET", "/api/v1/signals/regions", None, lambda s,r: s==200 and len(r.get("regions",[]))==7),
+    (
+        "空prompt",
+        "POST",
+        "/api/v1/recommendations",
+        {
+            "mode": "smart",
+            "task_type": "auto",
+            "prompt_preview": "",
+            "quality_requirement": "standard",
+            "execution_mode": "immediate",
+        },
+        lambda s, r: s == 200,
+    ),
+    (
+        "超长prompt(10000字)",
+        "POST",
+        "/api/v1/recommendations",
+        {
+            "mode": "smart",
+            "task_type": "auto",
+            "prompt_preview": "测" * 5000,
+            "quality_requirement": "standard",
+            "execution_mode": "immediate",
+        },
+        lambda s, r: s == 200,
+    ),
+    (
+        "无效模型对话",
+        "POST",
+        "/api/v1/chat",
+        {"model_id": "fake-model", "messages": [{"role": "user", "content": "hi"}]},
+        lambda s, r: s == 404,
+    ),
+    (
+        "空消息对话",
+        "POST",
+        "/api/v1/chat",
+        {"model_id": "gemma3-1b-q4", "messages": [{"role": "user", "content": ""}]},
+        lambda s, r: s == 422,
+    ),
+    (
+        "无令牌改设置",
+        "PUT",
+        "/api/v1/settings/cloud-api",
+        {"openai_api_key": "sk-test"},
+        lambda s, r: s == 401,
+    ),
+    (
+        "错误令牌改设置",
+        "PUT",
+        "/api/v1/settings/cloud-api",
+        {"openai_api_key": "sk-test"},
+        lambda s, r: s == 401,
+    ),
+    (
+        "禁用模型试跑",
+        "POST",
+        "/api/v1/previews",
+        {"model_id": "qwen2.5-0.5b-q4", "prompt": "test", "max_output_tokens": 64},
+        lambda s, r: s == 404,
+    ),
+    (
+        "超量报价(>500条)",
+        "POST",
+        "/api/v1/quotes",
+        {"items": [{"prompt": "test", "max_output_tokens": 64}] * 600},
+        lambda s, r: s in (400, 422),
+    ),
+    ("模型列表完整", "GET", "/api/v1/models", None, lambda s, r: s == 200 and len(r) >= 35),
+    (
+        "碳信号7区域",
+        "GET",
+        "/api/v1/signals/regions",
+        None,
+        lambda s, r: s == 200 and len(r.get("regions", [])) == 7,
+    ),
 ]
 
 sec_passed = 0
@@ -326,7 +399,8 @@ for name, method, path, body, check in security_tests:
         h["X-Admin-Token"] = "wrong-token"
     s, r = api(method, path, body, h if h else None)
     ok = check(s, r)
-    if ok: sec_passed += 1
+    if ok:
+        sec_passed += 1
     mark = "✅" if ok else "❌"
     print(f"  {mark} {name}: HTTP {s}")
 
@@ -335,23 +409,23 @@ total_fail = failed_count + (10 - sec_passed)
 
 # ── 汇总报告 ────────────────────────────────────────────
 print(f"\n{'=' * 90}")
-print(f"测试汇总")
+print("测试汇总")
 print(f"{'=' * 90}")
 print(f"  智能推荐测试: {passed_count}/100 通过, {failed_count} 失败")
 print(f"  安全边界测试: {sec_passed}/10 通过")
-print(f"  总通过率:     {total_pass}/110 ({total_pass/110*100:.1f}%)")
+print(f"  总通过率:     {total_pass}/110 ({total_pass / 110 * 100:.1f}%)")
 print(f"  耗时:         {elapsed:.1f}s")
 
-print(f"\n任务类型分布:")
+print("\n任务类型分布:")
 for t, c in sorted(type_stats.items(), key=lambda x: -x[1]):
     print(f"  {t:<10} {c:>3} 例")
 
-print(f"\n推荐档位分布:")
+print("\n推荐档位分布:")
 for t, c in sorted(tier_stats.items(), key=lambda x: -x[1]):
     print(f"  {t:<10} {c:>3} 例")
 
 if failed_count > 0:
-    print(f"\n失败用例详情:")
+    print("\n失败用例详情:")
     for cid, cat, prompt, passed, detail in results:
         if not passed:
             print(f"  ❌ [{cid}] {cat}: 「{prompt}」")
@@ -368,7 +442,8 @@ output = {
     "tier_stats": tier_stats,
     "failures": [
         {"id": cid, "category": cat, "prompt": prompt, "detail": detail}
-        for cid, cat, prompt, passed, detail in results if not passed
+        for cid, cat, prompt, passed, detail in results
+        if not passed
     ],
     "results": [
         {"id": cid, "category": cat, "prompt": prompt, "passed": passed, "detail": detail}
@@ -377,4 +452,4 @@ output = {
 }
 with open("D:/GreenFlex/backend/test_100_results.json", "w", encoding="utf-8") as f:
     json.dump(output, f, ensure_ascii=False, indent=2)
-print(f"\n结果已保存: D:/GreenFlex/backend/test_100_results.json")
+print("\n结果已保存: D:/GreenFlex/backend/test_100_results.json")

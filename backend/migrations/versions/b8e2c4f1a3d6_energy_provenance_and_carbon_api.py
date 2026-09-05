@@ -4,6 +4,7 @@ Revision ID: b8e2c4f1a3d6
 Revises: a7c3f9d2e1b0
 Create Date: 2026-08-13 02:40:00.000000
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -68,7 +69,12 @@ def upgrade() -> None:
         sa.Column("efficiency_factor", sa.Float(), nullable=False, server_default="1.0"),
         sa.Column("calibration_sample_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("last_calibrated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("calibration_provenance", sa.String(length=24), nullable=False, server_default="factory_spec"),
+        sa.Column(
+            "calibration_provenance",
+            sa.String(length=24),
+            nullable=False,
+            server_default="factory_spec",
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id"),
@@ -93,7 +99,9 @@ def upgrade() -> None:
         sa.Column("serving_mode", sa.String(length=16), nullable=True),
         sa.Column("dataset_source", sa.String(length=64), nullable=False),
         sa.Column("dataset_version", sa.String(length=32), nullable=True),
-        sa.Column("provenance_tier", sa.String(length=24), nullable=False, server_default="l2_benchmark"),
+        sa.Column(
+            "provenance_tier", sa.String(length=24), nullable=False, server_default="l2_benchmark"
+        ),
         sa.Column("confidence_bps", sa.Integer(), nullable=False, server_default="7000"),
         sa.Column("measurement_method", sa.String(length=32), nullable=True),
         sa.Column("raw_reference_url", sa.String(length=512), nullable=True),
@@ -129,9 +137,7 @@ def upgrade() -> None:
         sa.Column("fetched_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint(
-            "region_code", "interval_start", name="uq_carbon_region_interval"
-        ),
+        sa.UniqueConstraint("region_code", "interval_start", name="uq_carbon_region_interval"),
     )
     op.create_index(
         "ix_carbon_region_time",

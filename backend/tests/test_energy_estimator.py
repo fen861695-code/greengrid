@@ -9,11 +9,12 @@ Verifies that:
 - Uncertainty penalties are correct
 - Benchmark matching tolerances are correct (20% for L2, 50% for L3)
 """
+
 from __future__ import annotations
 
 import pytest
 
-from greenflex.domain import EnergyDataProvenance, ENERGY_UNCERTAINTY_PENALTY
+from greenflex.domain import EnergyDataProvenance
 from greenflex.energy_estimator import EnergyEstimator, get_default_benchmarks
 from greenflex.models import ModelEnergyBenchmarkRecord, ModelRecord
 
@@ -258,8 +259,9 @@ class TestBenchmarkMatching:
 # Penalty Impact
 # ---------------------------------------------------------------------------
 class TestPenaltyImpact:
-    def test_insufficient_penalty_much_higher_than_l2(self, estimator: EnergyEstimator,
-                                                       estimator_a100: EnergyEstimator):
+    def test_insufficient_penalty_much_higher_than_l2(
+        self, estimator: EnergyEstimator, estimator_a100: EnergyEstimator
+    ):
         """Insufficient data should score much worse than L2 in energy dimension."""
         l2_model = _make_model("qwen2.5-7b", "7B", quant_bits=16)
         insufficient_model = _make_model("cloud-gpt4o", "175B")

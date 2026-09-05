@@ -278,15 +278,15 @@ class GreenConciergeAgentAdvisor:
         cls = self._classifier.classify(
             prompt,
             item_count=item_count,
-            output_length=output_length,  # type: ignore[arg-type]
+            output_length=output_length,
             quality_requirement=quality_requirement,
         )
         return AgentTaskAnalysis(
-            task_type=cls.task_type.value,
-            complexity=cls.complexity.value,
+            task_type=TaskType(cls.task_type.value),
+            complexity=ClassifierComplexity(cls.complexity.value),
             estimated_input_tokens=cls.estimated_input_tokens,
             estimated_output_tokens=cls.estimated_output_tokens,
-            recommended_tier=cls.recommended_tier.value,
+            recommended_tier=cls.recommended_tier,
             confidence_bps=cls.confidence_bps,
             reasoning=f"GreenConcierge integrated classifier v{cls.classifier_version}",
             suggested_models=[],

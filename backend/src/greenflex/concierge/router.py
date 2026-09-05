@@ -2,10 +2,11 @@
 
 Mount this in the main app at /api/v1/concierge.
 """
+
 from __future__ import annotations
 
 import logging
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -75,18 +76,14 @@ async def concierge_chat(
 
 
 @router.post("/reset")
-async def concierge_reset(
-    payload: ConciergeResetRequest, agent: AgentDep
-) -> dict:
+async def concierge_reset(payload: ConciergeResetRequest, agent: AgentDep) -> dict[str, Any]:
     """Reset conversation history for a session."""
     agent.reset(payload.session_id)
     return {"status": "ok", "session_id": payload.session_id}
 
 
 @router.get("/health", response_model=ConciergeHealthResponse)
-async def concierge_health(
-    agent: AgentDep, container: ContainerDep
-) -> ConciergeHealthResponse:
+async def concierge_health(agent: AgentDep, container: ContainerDep) -> ConciergeHealthResponse:
     """Check concierge agent status."""
     _sync_runtime_settings(agent, container)
     return ConciergeHealthResponse(

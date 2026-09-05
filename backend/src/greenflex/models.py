@@ -33,9 +33,7 @@ class ModelRecord(Base):
         String(24), default="insufficient_data", server_default="insufficient_data"
     )
     energy_data_source: Mapped[str | None] = mapped_column(String(256), nullable=True)
-    energy_confidence_bps: Mapped[int] = mapped_column(
-        Integer, default=0, server_default="0"
-    )
+    energy_confidence_bps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     reference_gpu_model: Mapped[str | None] = mapped_column(String(64), nullable=True)
     parameter_count_b: Mapped[float | None] = mapped_column(nullable=True)
     quantization_bits: Mapped[int | None] = mapped_column(nullable=True)

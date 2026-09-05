@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-UTC = timezone.utc
+from datetime import UTC, datetime, timedelta
 
 from greenflex.domain import DomainError, EnergySignal, ExecutionMode, ScheduleSlot
 from greenflex.ports import EnergySignalProvider

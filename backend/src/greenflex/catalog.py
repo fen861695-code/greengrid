@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -665,7 +665,7 @@ async def seed_catalog(session: AsyncSession) -> None:
     await session.commit()
 
 
-def _enrich_energy_provenance(values: dict) -> dict:
+def _enrich_energy_provenance(values: dict[str, Any]) -> dict[str, Any]:
     """Enrich model seed data with energy provenance metadata (v2).
 
     Only L1-L3 tiers are used. Models without sufficient benchmark data
@@ -698,9 +698,7 @@ def _enrich_energy_provenance(values: dict) -> dict:
         source = "Cloud API model: no verified inference energy benchmark data"
         reference_gpu = None
     elif param_count is not None and arch_family in l2_coverage:
-        exact_match = any(
-            abs(p - param_count) < 0.1 for p in l2_coverage[arch_family]
-        )
+        exact_match = any(abs(p - param_count) < 0.1 for p in l2_coverage[arch_family])
         if exact_match:
             provenance = "l2_benchmark_match"
             confidence = 8500
@@ -748,6 +746,7 @@ def _parse_param_count(param_str: str) -> float | None:
             return float(s.replace("M", "")) / 1000
         if "MOE" in s:
             import re
+
             match = re.search(r"([\d.]+)", s)
             if match:
                 return float(match.group(1))

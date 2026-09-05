@@ -11,12 +11,14 @@ Each resolution returns an EnergyEstimate with provenance tier, confidence,
 and the raw data source description. GreenRouter uses the uncertainty
 penalty to weight lower-confidence data less heavily.
 """
+
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Sequence
+from datetime import UTC, datetime
+from typing import Any
 
 from greenflex.domain import (
     ENERGY_PROVENANCE_CONFIDENCE,
@@ -44,7 +46,7 @@ class EnergyEstimate:
 # GPU specification database (factory specs for common consumer/datacenter GPUs)
 # Used by L4 analytical model when no calibration data exists.
 # ---------------------------------------------------------------------------
-_GPU_SPECS: dict[str, dict] = {
+_GPU_SPECS: dict[str, dict[str, Any]] = {
     # Consumer GPUs
     "rtx-3060": {"tdp_w": 170, "bw_gbps": 360, "tflops_fp16": 24.0, "arch": "ampere"},
     "rtx-3060-laptop": {"tdp_w": 115, "bw_gbps": 336, "tflops_fp16": 19.2, "arch": "ampere"},
@@ -206,9 +208,7 @@ class EnergyEstimator:
             tokens_per_second=1,
             provenance=EnergyDataProvenance.INSUFFICIENT_DATA,
             confidence_bps=0,
-            uncertainty_penalty=ENERGY_UNCERTAINTY_PENALTY[
-                EnergyDataProvenance.INSUFFICIENT_DATA
-            ],
+            uncertainty_penalty=ENERGY_UNCERTAINTY_PENALTY[EnergyDataProvenance.INSUFFICIENT_DATA],
             source_description="Insufficient benchmark data for reliable estimate",
             reference_gpu=None,
             parameter_count_b=param_count,
@@ -310,7 +310,7 @@ class EnergyEstimator:
     # ------------------------------------------------------------------
     # Tier L4: WattGPU-style analytical model
     # ------------------------------------------------------------------
-    def _analytical_estimate(self, param_count_b: float, quant_bits: int) -> dict:
+    def _analytical_estimate(self, param_count_b: float, quant_bits: int) -> dict[str, Any]:
         """Predict energy using model metadata + GPU specs (WattGPU approach).
 
         Key insight from WattGPU (arXiv 2607.02391): inference power and
@@ -351,9 +351,7 @@ class EnergyEstimator:
         # Apply calibration factor
         local_profile = self._gpu_profiles.get(self._local_gpu)
         if local_profile and local_profile.calibration_sample_count > 0:
-            energy_micro_wh_per_1k = int(
-                energy_micro_wh_per_1k * local_profile.efficiency_factor
-            )
+            energy_micro_wh_per_1k = int(energy_micro_wh_per_1k * local_profile.efficiency_factor)
 
         return {
             "energy_micro_wh_per_1k": max(10_000, energy_micro_wh_per_1k),
@@ -364,7 +362,7 @@ class EnergyEstimator:
     # Tier L5: FLOPs-based coarse estimate
     # ------------------------------------------------------------------
     @staticmethod
-    def _flops_estimate(param_count_b: float) -> dict:
+    def _flops_estimate(param_count_b: float) -> dict[str, Any]:
         """Coarse estimate from FLOPs count (lowest confidence).
 
         FLOPs/token ≈ 2 × N_params (each param does ~1 multiply + ~1 add).
@@ -390,13 +388,13 @@ class EnergyEstimator:
 # ---------------------------------------------------------------------------
 # Benchmark seed data (curated from public datasets)
 # ---------------------------------------------------------------------------
-def get_default_benchmarks() -> list[dict]:
+def get_default_benchmarks() -> list[dict[str, Any]]:
     """Return curated benchmark seed data from Watt Counts / JouleBench / papers.
 
     These are representative values; users can import full Watt Counts dataset
     (50 models × 10 GPUs) via the import API.
     """
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     return [
         # Qwen2.5 family (from arXiv 2608.00008, RTX 4060 Ti Q4)
         {

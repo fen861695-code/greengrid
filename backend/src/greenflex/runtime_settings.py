@@ -75,9 +75,7 @@ class RuntimeSettingsStore:
             try:
                 raw = json.loads(persist_path.read_text(encoding="utf-8"))
                 if isinstance(raw, dict):
-                    self._overrides = {
-                        k: str(v) for k, v in raw.items() if isinstance(v, str)
-                    }
+                    self._overrides = {k: str(v) for k, v in raw.items() if isinstance(v, str)}
             except (json.JSONDecodeError, OSError):
                 self._overrides = {}
 

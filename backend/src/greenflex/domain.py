@@ -1,18 +1,8 @@
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from enum import Enum
-
-# Python 3.11+ has StrEnum; for 3.10 compatibility, define our own
-if sys.version_info >= (3, 11):
-    from enum import StrEnum
-else:
-    class StrEnum(str, Enum):
-        """Backport of Python 3.11's StrEnum for 3.10 compatibility."""
-        def __str__(self) -> str:
-            return self.value
+from datetime import UTC, datetime
+from enum import StrEnum
 
 
 class Provenance(StrEnum):
@@ -138,6 +128,7 @@ class ComplexityLevel(StrEnum):
 
 class OutputLength(StrEnum):
     """User-facing output length preference — mapped to token counts by task type."""
+
     SHORT = "short"
     MEDIUM = "medium"
     LONG = "long"
@@ -217,4 +208,4 @@ class DomainError(Exception):
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)

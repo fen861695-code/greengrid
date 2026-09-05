@@ -27,7 +27,9 @@ _API_KEY_PATTERNS = [
     re.compile(r"(sk-[A-Za-z0-9_-]{8,})"),
     re.compile(r"(sk-ant-[A-Za-z0-9_-]{8,})"),
     re.compile(r"(AIza[A-Za-z0-9_-]{8,})"),
-    re.compile(r'("(?:openai|anthropic|deepseek|alibaba|bytedance|google)_api_key"\s*:\s*")[^"]+(")'),
+    re.compile(
+        r'("(?:openai|anthropic|deepseek|alibaba|bytedance|google)_api_key"\s*:\s*")[^"]+(")'
+    ),
 ]
 
 

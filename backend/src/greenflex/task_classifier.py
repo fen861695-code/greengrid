@@ -97,8 +97,12 @@ class TaskUnderstanding:
 # Strong classification signals: these phrases almost always mean classification
 _CLASSIFICATION_STRONG = [
     re.compile(r"(情感分析|情感倾向|情绪分析|情感判别|正负面分析|褒贬分析)"),
-    re.compile(r"(是不是|是否|有没有)[^，。？?！!]{0,10}(垃圾|违规|色情|暴力|谣言|诈骗|风险|正面|负面|真实|假)"),
-    re.compile(r"(判断|判别|判定|识别|检测|区分|辨别).{0,15}(是否|是不是|有没有|真伪|真假|违规|垃圾|风险)"),
+    re.compile(
+        r"(是不是|是否|有没有)[^，。？?！!]{0,10}(垃圾|违规|色情|暴力|谣言|诈骗|风险|正面|负面|真实|假)"
+    ),
+    re.compile(
+        r"(判断|判别|判定|识别|检测|区分|辨别).{0,15}(是否|是不是|有没有|真伪|真假|违规|垃圾|风险)"
+    ),
 ]
 
 _CLASSIFICATION_PATTERNS = [
@@ -128,9 +132,13 @@ _GENERATION_PATTERNS = [
     re.compile(r"\b(write|generate|create|compose|draft|story|essay|article|blog)\b", re.I),
     # Action-oriented: must have a writing/creating verb
     re.compile(r"(写一[份篇个首封]|写个|写篇|写首|写封|撰写|起草|创作|编写|生成一|来一[篇首封])"),
-    re.compile(r"(写)([^，。？!！]*)(文案|文章|故事|诗|邮件|报告|方案|脚本|稿件|推文|标题|标语|宣传语|简介)"),
+    re.compile(
+        r"(写)([^，。？!！]*)(文案|文章|故事|诗|邮件|报告|方案|脚本|稿件|推文|标题|标语|宣传语|简介)"
+    ),
     # "生成" + content type (excluding AI-generated references)
-    re.compile(r"(生成)(\d+|[^，。？!！]{0,6})(条|篇|个|份|段|句|组|套)?[^，。？!！]{0,10}(文案|内容|文本|描述|标题|文章|报告|方案|代码|回复|评论|摘要)"),
+    re.compile(
+        r"(生成)(\d+|[^，。？!！]{0,6})(条|篇|个|份|段|句|组|套)?[^，。？!！]{0,10}(文案|内容|文本|描述|标题|文章|报告|方案|代码|回复|评论|摘要)"
+    ),
 ]
 
 # Strong generation signals: "写一篇/写一份/写一个" at the start of the request
@@ -174,7 +182,9 @@ _CODE_PATTERNS = [
         re.I,
     ),
     # "Go" as a standalone language name (not the English word "go")
-    re.compile(r"(用|写|实现|编写|开发)[^，。？!！]{0,3}\bGo\b[^，。？!！]{0,10}(写|实现|编写|开发|中间件|服务|接口|程序|代码)"),
+    re.compile(
+        r"(用|写|实现|编写|开发)[^，。？!！]{0,3}\bGo\b[^，。？!！]{0,10}(写|实现|编写|开发|中间件|服务|接口|程序|代码)"
+    ),
     # SQL-specific
     re.compile(r"(写|写一个|编写|实现)[^，。？!！]{0,10}(sql|查询|数据库查询|建表|索引)"),
     re.compile(r"\b(select|insert|update|delete|create table|alter table)\b", re.I),
@@ -249,7 +259,10 @@ _HIGH_QUALITY_PATTERNS = [
         r"法律|合同审查|医疗|用药|安全漏洞|深度)",
         re.I,
     ),
-    re.compile(r"\b(professional|formal|critical|important|high.quality|production|must.be.accurate)\b", re.I),
+    re.compile(
+        r"\b(professional|formal|critical|important|high.quality|production|must.be.accurate)\b",
+        re.I,
+    ),
 ]
 
 # Patterns indicating inherently complex/difficult tasks (bump complexity to MEDIUM)
@@ -540,21 +553,13 @@ class TaskClassifier:
         if TaskType.CLASSIFICATION in matches and any(
             p.search(prompt) for p in _CLASSIFICATION_STRONG
         ):
-            return [TaskType.CLASSIFICATION] + [
-                t for t in matches if t != TaskType.CLASSIFICATION
-            ]
-        if TaskType.GENERATION in matches and any(
-            p.search(prompt) for p in _GENERATION_STRONG
-        ):
-            return [TaskType.GENERATION] + [
-                t for t in matches if t != TaskType.GENERATION
-            ]
+            return [TaskType.CLASSIFICATION] + [t for t in matches if t != TaskType.CLASSIFICATION]
+        if TaskType.GENERATION in matches and any(p.search(prompt) for p in _GENERATION_STRONG):
+            return [TaskType.GENERATION] + [t for t in matches if t != TaskType.GENERATION]
         if TaskType.SUMMARIZATION in matches and any(
             p.search(prompt) for p in _SUMMARIZATION_STRONG
         ):
-            return [TaskType.SUMMARIZATION] + [
-                t for t in matches if t != TaskType.SUMMARIZATION
-            ]
+            return [TaskType.SUMMARIZATION] + [t for t in matches if t != TaskType.SUMMARIZATION]
 
         # Sort by priority (highest first)
         matches.sort(key=lambda t: _TASK_TYPE_PRIORITY.get(t, 0), reverse=True)

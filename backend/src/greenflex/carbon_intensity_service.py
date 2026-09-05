@@ -10,13 +10,13 @@ All results are cached in carbon_intensity_cache table with TTL (default 15 min)
 When a provider fails, the service transparently falls back to the next tier
 and records the provenance downgrade.
 """
+
 from __future__ import annotations
 
-import json
 import logging
 import uuid
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -82,7 +82,7 @@ class CarbonIntensityService:
 
     async def get_current_signal(self) -> EnergySignal:
         """Get current carbon intensity signal (cached or fetched)."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return await self.get_signal_at(now)
 
     async def get_signal_at(self, instant: datetime) -> EnergySignal:
@@ -98,13 +98,11 @@ class CarbonIntensityService:
             if hasattr(provider, "available") and not provider.available:
                 continue
             try:
-                signal = provider.signal_at(instant)
+                signal: EnergySignal = provider.signal_at(instant)
                 await self._cache_signal(signal, provider)
                 return signal
             except Exception as exc:
-                logger.warning(
-                    "Carbon provider %s failed: %s", type(provider).__name__, exc
-                )
+                logger.warning("Carbon provider %s failed: %s", type(provider).__name__, exc)
                 last_error = exc
                 continue
 
@@ -119,9 +117,7 @@ class CarbonIntensityService:
         fallback = FallbackCarbonProvider()
         return fallback.signal_at(instant)
 
-    async def get_signals_between(
-        self, start: datetime, end: datetime
-    ) -> Sequence[EnergySignal]:
+    async def get_signals_between(self, start: datetime, end: datetime) -> Sequence[EnergySignal]:
         """Get signals for a time range."""
         result: list[EnergySignal] = []
         cursor = start.replace(minute=(start.minute // 15) * 15, second=0, microsecond=0)
@@ -153,10 +149,8 @@ class CarbonIntensityService:
     # ------------------------------------------------------------------
     async def _get_cached(self, instant: datetime) -> CarbonIntensityCacheRecord | None:
         """Get non-expired cache entry for the time slot."""
-        slot_start = instant.replace(
-            minute=(instant.minute // 15) * 15, second=0, microsecond=0
-        )
-        now = datetime.now(timezone.utc)
+        slot_start = instant.replace(minute=(instant.minute // 15) * 15, second=0, microsecond=0)
+        now = datetime.now(UTC)
 
         stmt = select(CarbonIntensityCacheRecord).where(
             CarbonIntensityCacheRecord.region_code == self._region,
@@ -166,13 +160,9 @@ class CarbonIntensityService:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def _get_stale_cache(
-        self, instant: datetime
-    ) -> CarbonIntensityCacheRecord | None:
+    async def _get_stale_cache(self, instant: datetime) -> CarbonIntensityCacheRecord | None:
         """Get most recent stale cache entry (expired but usable)."""
-        slot_start = instant.replace(
-            minute=(instant.minute // 15) * 15, second=0, microsecond=0
-        )
+        slot_start = instant.replace(minute=(instant.minute // 15) * 15, second=0, microsecond=0)
         stmt = (
             select(CarbonIntensityCacheRecord)
             .where(
@@ -187,7 +177,7 @@ class CarbonIntensityService:
 
     async def _cache_signal(self, signal: EnergySignal, provider: Any) -> None:
         """Persist signal to cache table."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         record = CarbonIntensityCacheRecord(
             id=str(uuid.uuid4()),
             region_code=self._region,

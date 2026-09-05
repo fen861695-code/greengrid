@@ -45,7 +45,13 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "RUF"]
-ignore = ["S101", "RUF001"]
+ignore = ["S101", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402", "S105", "S106", "S311"]
+"scripts/*" = ["E402", "E501", "S", "T201"]
+# Static market-data tables with intentionally long data rows.
+"src/greenflex/electricity.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.13"

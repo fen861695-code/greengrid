@@ -5,12 +5,12 @@ agent uses the LLM to decide which tools to call. When no LLM is available,
 it falls back to a rule-based mode that can still analyze tasks and answer
 common questions.
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import re
-from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,8 @@ from .tools import ConciergeTools
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """你是 GreenFlex 绿色推理管家，帮助用户选择合适的 AI 模型、获取报价、提交任务并查询状态。
+SYSTEM_PROMPT = """你是 GreenGrid 绿色推理管家，
+帮助用户选择合适的 AI 模型、获取报价、提交任务并查询状态。
 
 ## 你的职责
 1. 理解用户的任务需求（分类、抽取、摘要、分析、生成、代码、翻译等）
@@ -158,11 +159,11 @@ class ConciergeAgent:
             tools_used.append("get_carbon_status")
             reply = (
                 f"当前电网碳信号（{result['region_name']}）：\n"
-                f"- 碳强度：{result['carbon_g_per_kwh']} g CO₂/kWh\n"
-                f"- 绿电占比：{result['renewable_pct']}%\n"
-                f"- 电价：¥{result['price_rmb_per_kwh']}/kWh\n\n"
-                f"共覆盖 {result['regions_count']} 个电网区域。"
-                f"配置云 API Key（推荐 DeepSeek）后，我可以用自然语言帮你完成更多任务。"
+                f" - 碳强度：{result['carbon_g_per_kwh']} g CO₂/kWh\n"
+                f" - 绿电占比：{result['renewable_pct']}%\n"
+                f" - 电价：¥{result['price_rmb_per_kwh']}/kWh\n\n"
+                f" 共覆盖 {result['regions_count']} 个电网区域。"
+                "配置云 API Key（推荐 DeepSeek）后，我可以用自然语言帮你完成更多任务。"
             )
             self.memory.add(session_id, "assistant", reply)
             return reply, "rule", tools_used
@@ -175,9 +176,7 @@ class ConciergeAgent:
             enabled = [m for m in all_models if m.get("available") or m.get("is_cloud")]
             lines = [f"共 {len(enabled)} 个可用模型："]
             for m in enabled[:10]:
-                lines.append(
-                    f"- [{m['tier']}] {m['name']} ({m['params']}, {m['speed_tps']} tok/s)"
-                )
+                lines.append(f"- [{m['tier']}] {m['name']} ({m['params']}, {m['speed_tps']} tok/s)")
             if len(enabled) > 10:
                 lines.append(f"... 等共 {len(enabled)} 个")
             lines.append("\n配置云 API Key 后可以直接和我对话。")
@@ -191,20 +190,21 @@ class ConciergeAgent:
             tools_used.append("analyze_task")
             alts = result.get("alternatives", [])
             lines = [
-                f"任务分析完成：",
-                f"- 推荐模型：{result['recommended_model']}（{result['recommended_tier']} 档）",
-                f"- 预估价格：¥{result['price_rmb']}",
-                f"- 预估能耗：{result['energy_wh']} Wh",
-                f"- 预估碳排：{result['carbon_g']} g CO₂",
-                f"- 预计耗时：{result['execution_seconds']} 秒",
-                f"- 推荐理由：{result['reason']}",
+                "任务分析完成：",
+                f"- 推荐模型：{result['recommended_model']}"
+                f"（{result['recommended_tier']} 档） - "
+                f"预估价格：¥{result['price_rmb']} - "
+                f"预估能耗：{result['energy_wh']} Wh - "
+                f"预估碳排：{result['carbon_g']} g CO₂ - "
+                f"预计耗时：{result['execution_seconds']} 秒 - "
+                f"推荐理由：{result['reason']}",
             ]
             if alts:
                 lines.append("\n备选方案：")
                 for a in alts[1:3]:
                     lines.append(
-                        f"- [{a['tier']}] {a['model_name']}：¥{a['price_rmb']}, "
-                        f"{a['energy_wh']}Wh, {a['carbon_g']}g"
+                        f"- [{a['tier']}] {a['model_name']}：¥{a['price_rmb']}, {a['energy_wh']}Wh,"
+                        f"{a['carbon_g']}g"
                     )
             lines.append(
                 "\n提示：配置云 API Key（推荐 DeepSeek）后，我可以直接帮你执行任务和对话。"
@@ -215,13 +215,13 @@ class ConciergeAgent:
 
         # Default greeting / help
         reply = (
-            "你好！我是 GreenFlex 绿色推理管家。我可以帮你：\n"
-            "- 分析任务并推荐最合适的 AI 模型\n"
-            "- 对比不同模型的价格、能耗和碳排\n"
-            "- 查询电网碳信号\n"
-            "- 列出可用模型\n\n"
-            "直接描述你的任务即可，比如「帮我总结一篇文章」或「分类100条评论」。\n\n"
-            "提示：在设置页面配置云 API Key（推荐 DeepSeek）后，我可以直接和你对话。"
+            "你好！我是 GreenGrid 绿色推理管家。我可以帮你：\n"
+            " - 分析任务并推荐最合适的 AI 模型\n"
+            " - 对比不同模型的价格、能耗和碳排\n"
+            " - 查询电网碳信号\n"
+            " - 列出可用模型\n\n"
+            " 直接描述你的任务即可，比如「帮我总结一篇文章」或「分类100条评论」。\n\n"
+            " 提示：在设置页面配置云 API Key（推荐 DeepSeek）后，我可以直接和你对话。"
         )
         self.memory.add(session_id, "assistant", reply)
         return reply, "rule", tools_used

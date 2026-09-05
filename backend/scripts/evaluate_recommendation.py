@@ -16,16 +16,18 @@
     7. 能耗分级影响 (Energy Tier Impact) - 不同能耗数据等级对推荐的影响
     8. 多目标 Regret - 推荐结果 vs 理论最优的差距
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import sys
 import types
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
 
 # Mock 缺失的依赖模块以绕过导入链（评估脚本不需要 DB/API 功能）
 def _mock_module(name, **attrs):
@@ -35,32 +37,55 @@ def _mock_module(name, **attrs):
     sys.modules[name] = mod
     return mod
 
+
 if "pydantic_settings" not in sys.modules:
     _mock = types.ModuleType("pydantic_settings")
+
     class _BaseSettings:
-        def __init__(self, **kwargs): pass
+        def __init__(self, **kwargs):
+            pass
+
     _mock.BaseSettings = _BaseSettings
     _mock.SettingsConfigDict = dict
     sys.modules["pydantic_settings"] = _mock
 
 if "aiosqlite" not in sys.modules:
     import sqlite3 as _sqlite3
+
     _aiosqlite = types.ModuleType("aiosqlite")
     # 复制 sqlite3 的所有异常和常量
     for _name in dir(_sqlite3):
         if not _name.startswith("_"):
             setattr(_aiosqlite, _name, getattr(_sqlite3, _name))
+
     class _Connection:
         stop = None
-        def cursor(self): return _Cursor()
-        def close(self): pass
-        def execute(self, *a, **kw): return _Cursor()
+
+        def cursor(self):
+            return _Cursor()
+
+        def close(self):
+            pass
+
+        def execute(self, *a, **kw):
+            return _Cursor()
+
     class _Cursor:
-        def execute(self, *a, **kw): return self
-        def executemany(self, *a, **kw): return self
-        def fetchall(self): return []
-        def fetchone(self): return None
-        def close(self): pass
+        def execute(self, *a, **kw):
+            return self
+
+        def executemany(self, *a, **kw):
+            return self
+
+        def fetchall(self):
+            return []
+
+        def fetchone(self):
+            return None
+
+        def close(self):
+            pass
+
     _aiosqlite.Connection = _Connection
     _aiosqlite.Cursor = _Cursor
     _aiosqlite.connect = lambda *a, **kw: _Connection()
@@ -73,7 +98,6 @@ from greenflex.catalog import MODEL_SEEDS, _enrich_energy_provenance
 from greenflex.domain import (
     ExecutionMode,
     QualityRequirement,
-    QualityRiskLevel,
     RecommendationMode,
     TaskType,
 )
@@ -81,11 +105,10 @@ from greenflex.models import ModelRecord
 from greenflex.ports import RecommendationInput
 from greenflex.recommendation import GreenRouterRuleV1
 
-UTC = timezone.utc
-
 # ---------------------------------------------------------------------------
 # 模型列表构造
 # ---------------------------------------------------------------------------
+
 
 def build_models() -> list[ModelRecord]:
     """从 catalog seed 构造 enabled 的本地模型列表。"""
@@ -102,18 +125,19 @@ def build_models() -> list[ModelRecord]:
 # 标注测试用例
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class EvalCase:
     name: str
     task_type: TaskType
     input_tokens: int
     output_tokens: int
-    expected_tiers: list[str]          # 可接受的推荐档位
+    expected_tiers: list[str]  # 可接受的推荐档位
     quality_requirement: QualityRequirement = QualityRequirement.STANDARD
     mode: RecommendationMode = RecommendationMode.SMART
     item_count: int = 1
     budget_micro_rmb: int | None = None
-    deadline_s: int | None = None      # 从 now 起多少秒
+    deadline_s: int | None = None  # 从 now 起多少秒
     execution_mode: ExecutionMode = ExecutionMode.IMMEDIATE
     prompt_preview: str | None = None  # 传入实际 prompt 文本，测试规则路径
     note: str = ""
@@ -121,240 +145,765 @@ class EvalCase:
 
 EVAL_CASES: list[EvalCase] = [
     # === classification (分类) ===
-    EvalCase("cls-简单情感-标准", TaskType.CLASSIFICATION, 64, 32,
-             ["economy", "balanced"], QualityRequirement.STANDARD, note="短文本情感分类，应偏好小模型"),
-    EvalCase("cls-简单情感-最低质量", TaskType.CLASSIFICATION, 64, 32,
-             ["economy"], QualityRequirement.MINIMUM, note="最低质量要求，应选 economy"),
-    EvalCase("cls-长文本分类-较高质量", TaskType.CLASSIFICATION, 2000, 64,
-             ["balanced", "quality"], QualityRequirement.HIGH, note="长文本+高质量，应选 balanced 或 quality"),
-    EvalCase("cls-关键质量", TaskType.CLASSIFICATION, 128, 32,
-             ["quality", "enterprise"], QualityRequirement.CRITICAL, note="关键质量必须 quality 档以上"),
-
+    EvalCase(
+        "cls-简单情感-标准",
+        TaskType.CLASSIFICATION,
+        64,
+        32,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        note="短文本情感分类，应偏好小模型",
+    ),
+    EvalCase(
+        "cls-简单情感-最低质量",
+        TaskType.CLASSIFICATION,
+        64,
+        32,
+        ["economy"],
+        QualityRequirement.MINIMUM,
+        note="最低质量要求，应选 economy",
+    ),
+    EvalCase(
+        "cls-长文本分类-较高质量",
+        TaskType.CLASSIFICATION,
+        2000,
+        64,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        note="长文本+高质量，应选 balanced 或 quality",
+    ),
+    EvalCase(
+        "cls-关键质量",
+        TaskType.CLASSIFICATION,
+        128,
+        32,
+        ["quality", "enterprise"],
+        QualityRequirement.CRITICAL,
+        note="关键质量必须 quality 档以上",
+    ),
     # === extraction (抽取) ===
-    EvalCase("ext-简单实体抽取", TaskType.EXTRACTION, 128, 128,
-             ["economy", "balanced"], QualityRequirement.STANDARD, note="实体抽取，小模型可胜任"),
-    EvalCase("ext-复杂字段抽取", TaskType.EXTRACTION, 1000, 256,
-             ["balanced", "quality"], QualityRequirement.HIGH, note="多字段抽取，需中等以上模型"),
-    EvalCase("ext-批量抽取", TaskType.EXTRACTION, 256, 128,
-             ["economy", "balanced"], QualityRequirement.STANDARD, item_count=50, note="批量任务，应考虑能耗/成本"),
-
+    EvalCase(
+        "ext-简单实体抽取",
+        TaskType.EXTRACTION,
+        128,
+        128,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        note="实体抽取，小模型可胜任",
+    ),
+    EvalCase(
+        "ext-复杂字段抽取",
+        TaskType.EXTRACTION,
+        1000,
+        256,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        note="多字段抽取，需中等以上模型",
+    ),
+    EvalCase(
+        "ext-批量抽取",
+        TaskType.EXTRACTION,
+        256,
+        128,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        item_count=50,
+        note="批量任务，应考虑能耗/成本",
+    ),
     # === summarization (摘要) ===
-    EvalCase("sum-短文摘要", TaskType.SUMMARIZATION, 500, 128,
-             ["economy", "balanced"], QualityRequirement.STANDARD, note="短文摘要，小模型可做"),
-    EvalCase("sum-长文摘要-详细", TaskType.SUMMARIZATION, 3000, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, note="长文详细摘要，需中等以上"),
-    EvalCase("sum-关键摘要", TaskType.SUMMARIZATION, 2000, 256,
-             ["quality"], QualityRequirement.CRITICAL, note="关键质量摘要"),
-
+    EvalCase(
+        "sum-短文摘要",
+        TaskType.SUMMARIZATION,
+        500,
+        128,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        note="短文摘要，小模型可做",
+    ),
+    EvalCase(
+        "sum-长文摘要-详细",
+        TaskType.SUMMARIZATION,
+        3000,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        note="长文详细摘要，需中等以上",
+    ),
+    EvalCase(
+        "sum-关键摘要",
+        TaskType.SUMMARIZATION,
+        2000,
+        256,
+        ["quality"],
+        QualityRequirement.CRITICAL,
+        note="关键质量摘要",
+    ),
     # === analysis (分析) ===
-    EvalCase("ana-简单对比", TaskType.ANALYSIS, 256, 256,
-             ["balanced", "quality"], QualityRequirement.STANDARD, note="分析任务不应选 economy"),
-    EvalCase("ana-复杂推理", TaskType.ANALYSIS, 1500, 512,
-             ["quality"], QualityRequirement.HIGH, note="复杂分析需要 quality"),
-    EvalCase("ana-关键分析", TaskType.ANALYSIS, 800, 512,
-             ["quality", "enterprise"], QualityRequirement.CRITICAL, note="关键分析必须高质量"),
-    EvalCase("ana-economy模式分析", TaskType.ANALYSIS, 256, 256,
-             ["economy", "balanced"], QualityRequirement.STANDARD,
-             mode=RecommendationMode.ECONOMY, note="economy 模式下分析任务也应尽量省钱，但 code 任务排除 economy"),
-
+    EvalCase(
+        "ana-简单对比",
+        TaskType.ANALYSIS,
+        256,
+        256,
+        ["balanced", "quality"],
+        QualityRequirement.STANDARD,
+        note="分析任务不应选 economy",
+    ),
+    EvalCase(
+        "ana-复杂推理",
+        TaskType.ANALYSIS,
+        1500,
+        512,
+        ["quality"],
+        QualityRequirement.HIGH,
+        note="复杂分析需要 quality",
+    ),
+    EvalCase(
+        "ana-关键分析",
+        TaskType.ANALYSIS,
+        800,
+        512,
+        ["quality", "enterprise"],
+        QualityRequirement.CRITICAL,
+        note="关键分析必须高质量",
+    ),
+    EvalCase(
+        "ana-economy模式分析",
+        TaskType.ANALYSIS,
+        256,
+        256,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        mode=RecommendationMode.ECONOMY,
+        note="economy 模式下分析任务也应尽量省钱，但 code 任务排除 economy",
+    ),
     # === generation (生成) ===
-    EvalCase("gen-简单翻译", TaskType.GENERATION, 128, 256,
-             ["economy", "balanced"], QualityRequirement.STANDARD, note="翻译任务，小模型可做"),
-    EvalCase("gen-创意写作", TaskType.GENERATION, 64, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, note="创意写作需要质量"),
-    EvalCase("gen-长文本生成", TaskType.GENERATION, 256, 1024,
-             ["balanced", "quality"], QualityRequirement.STANDARD, note="长输出需稳定模型"),
-    EvalCase("gen-quality模式", TaskType.GENERATION, 128, 256,
-             ["quality"], QualityRequirement.STANDARD,
-             mode=RecommendationMode.QUALITY, note="quality 模式必须选 quality 档"),
-
+    EvalCase(
+        "gen-简单翻译",
+        TaskType.GENERATION,
+        128,
+        256,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        note="翻译任务，小模型可做",
+    ),
+    EvalCase(
+        "gen-创意写作",
+        TaskType.GENERATION,
+        64,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        note="创意写作需要质量",
+    ),
+    EvalCase(
+        "gen-长文本生成",
+        TaskType.GENERATION,
+        256,
+        1024,
+        ["balanced", "quality"],
+        QualityRequirement.STANDARD,
+        note="长输出需稳定模型",
+    ),
+    EvalCase(
+        "gen-quality模式",
+        TaskType.GENERATION,
+        128,
+        256,
+        ["quality"],
+        QualityRequirement.STANDARD,
+        mode=RecommendationMode.QUALITY,
+        note="quality 模式必须选 quality 档",
+    ),
     # === code (代码) ===
-    EvalCase("code-简单问答", TaskType.CODE, 128, 256,
-             ["balanced", "quality"], QualityRequirement.STANDARD, note="代码任务排除 economy 档"),
-    EvalCase("code-代码生成", TaskType.CODE, 256, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, note="代码生成, HIGH质量下balanced可接受"),
-    EvalCase("code-关键代码", TaskType.CODE, 512, 1024,
-             ["quality", "enterprise"], QualityRequirement.CRITICAL, note="关键代码必须高质量"),
-    EvalCase("code-economy模式", TaskType.CODE, 128, 256,
-             ["balanced"], QualityRequirement.STANDARD,
-             mode=RecommendationMode.ECONOMY, note="economy 模式下 code 任务仍不能选 economy 档"),
-
+    EvalCase(
+        "code-简单问答",
+        TaskType.CODE,
+        128,
+        256,
+        ["balanced", "quality"],
+        QualityRequirement.STANDARD,
+        note="代码任务排除 economy 档",
+    ),
+    EvalCase(
+        "code-代码生成",
+        TaskType.CODE,
+        256,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        note="代码生成, HIGH质量下balanced可接受",
+    ),
+    EvalCase(
+        "code-关键代码",
+        TaskType.CODE,
+        512,
+        1024,
+        ["quality", "enterprise"],
+        QualityRequirement.CRITICAL,
+        note="关键代码必须高质量",
+    ),
+    EvalCase(
+        "code-economy模式",
+        TaskType.CODE,
+        128,
+        256,
+        ["balanced"],
+        QualityRequirement.STANDARD,
+        mode=RecommendationMode.ECONOMY,
+        note="economy 模式下 code 任务仍不能选 economy 档",
+    ),
     # === auto (自动检测，用保守兜底) ===
-    EvalCase("auto-短文本", TaskType.AUTO, 64, 256,
-             ["economy", "balanced"], QualityRequirement.STANDARD, note="AUTO 类型，保守兜底"),
-    EvalCase("auto-长文本", TaskType.AUTO, 2000, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, note="AUTO + 长文本，偏保守"),
-
+    EvalCase(
+        "auto-短文本",
+        TaskType.AUTO,
+        64,
+        256,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        note="AUTO 类型，保守兜底",
+    ),
+    EvalCase(
+        "auto-长文本",
+        TaskType.AUTO,
+        2000,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        note="AUTO + 长文本，偏保守",
+    ),
     # === 约束测试 ===
-    EvalCase("con-紧预算", TaskType.CLASSIFICATION, 128, 32,
-             ["economy"], QualityRequirement.STANDARD,
-             mode=RecommendationMode.ECONOMY, budget_micro_rmb=500, note="预算极紧，只能选 economy"),
-    EvalCase("con-紧截止时间", TaskType.CLASSIFICATION, 128, 32,
-             ["economy", "balanced"], QualityRequirement.STANDARD,
-             deadline_s=10, note="截止时间极短，应选快模型"),
-    EvalCase("con-大上下文", TaskType.SUMMARIZATION, 8000, 512,
-             ["balanced", "quality"], QualityRequirement.STANDARD, note="大输入需大上下文模型"),
-
+    EvalCase(
+        "con-紧预算",
+        TaskType.CLASSIFICATION,
+        128,
+        32,
+        ["economy"],
+        QualityRequirement.STANDARD,
+        mode=RecommendationMode.ECONOMY,
+        budget_micro_rmb=500,
+        note="预算极紧，只能选 economy",
+    ),
+    EvalCase(
+        "con-紧截止时间",
+        TaskType.CLASSIFICATION,
+        128,
+        32,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        deadline_s=10,
+        note="截止时间极短，应选快模型",
+    ),
+    EvalCase(
+        "con-大上下文",
+        TaskType.SUMMARIZATION,
+        8000,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.STANDARD,
+        note="大输入需大上下文模型",
+    ),
     # === 模式一致性测试 ===
-    EvalCase("mode-smart-分类", TaskType.CLASSIFICATION, 128, 32,
-             ["economy", "balanced"], QualityRequirement.STANDARD,
-             mode=RecommendationMode.SMART, note="smart 模式分类任务"),
-    EvalCase("mode-economy-分类", TaskType.CLASSIFICATION, 128, 32,
-             ["economy"], QualityRequirement.STANDARD,
-             mode=RecommendationMode.ECONOMY, note="economy 模式必须选最低价"),
-    EvalCase("mode-quality-分类", TaskType.CLASSIFICATION, 128, 32,
-             ["quality"], QualityRequirement.STANDARD,
-             mode=RecommendationMode.QUALITY, note="quality 模式必须选 quality 档"),
-
+    EvalCase(
+        "mode-smart-分类",
+        TaskType.CLASSIFICATION,
+        128,
+        32,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        mode=RecommendationMode.SMART,
+        note="smart 模式分类任务",
+    ),
+    EvalCase(
+        "mode-economy-分类",
+        TaskType.CLASSIFICATION,
+        128,
+        32,
+        ["economy"],
+        QualityRequirement.STANDARD,
+        mode=RecommendationMode.ECONOMY,
+        note="economy 模式必须选最低价",
+    ),
+    EvalCase(
+        "mode-quality-分类",
+        TaskType.CLASSIFICATION,
+        128,
+        32,
+        ["quality"],
+        QualityRequirement.STANDARD,
+        mode=RecommendationMode.QUALITY,
+        note="quality 模式必须选 quality 档",
+    ),
     # === 批量任务 ===
-    EvalCase("batch-小批量分类", TaskType.CLASSIFICATION, 64, 32,
-             ["economy", "balanced"], QualityRequirement.STANDARD, item_count=20, note="20条分类"),
-    EvalCase("batch-大批量抽取", TaskType.EXTRACTION, 256, 128,
-             ["economy", "balanced"], QualityRequirement.STANDARD, item_count=200, note="200条抽取，成本敏感"),
-    EvalCase("batch-批量代码", TaskType.CODE, 256, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, item_count=30, note="批量代码任务"),
-
+    EvalCase(
+        "batch-小批量分类",
+        TaskType.CLASSIFICATION,
+        64,
+        32,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        item_count=20,
+        note="20条分类",
+    ),
+    EvalCase(
+        "batch-大批量抽取",
+        TaskType.EXTRACTION,
+        256,
+        128,
+        ["economy", "balanced"],
+        QualityRequirement.STANDARD,
+        item_count=200,
+        note="200条抽取，成本敏感",
+    ),
+    EvalCase(
+        "batch-批量代码",
+        TaskType.CODE,
+        256,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        item_count=30,
+        note="批量代码任务",
+    ),
     # === 复杂度边界测试 (token 阈值附近) ===
-    EvalCase("boundary-input-499-low", TaskType.CLASSIFICATION, 499, 32,
-             ["economy", "balanced"], note="输入499token, 刚好LOW复杂度边界"),
-    EvalCase("boundary-input-500-medium", TaskType.CLASSIFICATION, 500, 32,
-             ["economy", "balanced"], note="输入500token, 刚好MEDIUM复杂度边界"),
-    EvalCase("boundary-input-1999-medium", TaskType.SUMMARIZATION, 1999, 256,
-             ["economy", "balanced"], note="输入1999token, MEDIUM上限"),
-    EvalCase("boundary-input-2000-high", TaskType.SUMMARIZATION, 2000, 256,
-             ["balanced", "quality"], note="输入2000token, 刚好HIGH复杂度"),
-    EvalCase("boundary-output-511-low", TaskType.GENERATION, 128, 511,
-             ["economy", "balanced"], note="输出511token, 不触发输出升级"),
-    EvalCase("boundary-output-512-medium", TaskType.GENERATION, 128, 512,
-             ["balanced", "quality"], note="输出512token, 触发MEDIUM升级"),
-    EvalCase("boundary-output-1023-medium", TaskType.GENERATION, 128, 1023,
-             ["balanced", "quality"], note="输出1023token, MEDIUM上限"),
-    EvalCase("boundary-output-1024-high", TaskType.GENERATION, 128, 1024,
-             ["balanced", "quality"], note="输出1024token, 触发HIGH升级"),
-
+    EvalCase(
+        "boundary-input-499-low",
+        TaskType.CLASSIFICATION,
+        499,
+        32,
+        ["economy", "balanced"],
+        note="输入499token, 刚好LOW复杂度边界",
+    ),
+    EvalCase(
+        "boundary-input-500-medium",
+        TaskType.CLASSIFICATION,
+        500,
+        32,
+        ["economy", "balanced"],
+        note="输入500token, 刚好MEDIUM复杂度边界",
+    ),
+    EvalCase(
+        "boundary-input-1999-medium",
+        TaskType.SUMMARIZATION,
+        1999,
+        256,
+        ["economy", "balanced"],
+        note="输入1999token, MEDIUM上限",
+    ),
+    EvalCase(
+        "boundary-input-2000-high",
+        TaskType.SUMMARIZATION,
+        2000,
+        256,
+        ["balanced", "quality"],
+        note="输入2000token, 刚好HIGH复杂度",
+    ),
+    EvalCase(
+        "boundary-output-511-low",
+        TaskType.GENERATION,
+        128,
+        511,
+        ["economy", "balanced"],
+        note="输出511token, 不触发输出升级",
+    ),
+    EvalCase(
+        "boundary-output-512-medium",
+        TaskType.GENERATION,
+        128,
+        512,
+        ["balanced", "quality"],
+        note="输出512token, 触发MEDIUM升级",
+    ),
+    EvalCase(
+        "boundary-output-1023-medium",
+        TaskType.GENERATION,
+        128,
+        1023,
+        ["balanced", "quality"],
+        note="输出1023token, MEDIUM上限",
+    ),
+    EvalCase(
+        "boundary-output-1024-high",
+        TaskType.GENERATION,
+        128,
+        1024,
+        ["balanced", "quality"],
+        note="输出1024token, 触发HIGH升级",
+    ),
     # === 对抗场景 (短输入+长输出 / 长输入+简单任务) ===
-    EvalCase("adv-short-in-long-out-gen", TaskType.GENERATION, 32, 1024,
-             ["balanced", "quality"], note="极短输入+极长输出, 应选大模型"),
-    EvalCase("adv-short-in-long-out-code", TaskType.CODE, 64, 1024,
-             ["quality"], QualityRequirement.HIGH, note="短输入+长代码输出"),
-    EvalCase("adv-long-in-simple-cls", TaskType.CLASSIFICATION, 5000, 32,
-             ["economy", "balanced"], note="长输入但分类任务简单, 小模型可做"),
-    EvalCase("adv-long-in-simple-ext", TaskType.EXTRACTION, 5000, 128,
-             ["balanced", "quality"], note="长输入抽取, 大上下文需要稳定模型"),
-    EvalCase("adv-tiny-input", TaskType.CLASSIFICATION, 16, 16,
-             ["economy"], note="极小输入, 最简单场景"),
-
+    EvalCase(
+        "adv-short-in-long-out-gen",
+        TaskType.GENERATION,
+        32,
+        1024,
+        ["balanced", "quality"],
+        note="极短输入+极长输出, 应选大模型",
+    ),
+    EvalCase(
+        "adv-short-in-long-out-code",
+        TaskType.CODE,
+        64,
+        1024,
+        ["quality"],
+        QualityRequirement.HIGH,
+        note="短输入+长代码输出",
+    ),
+    EvalCase(
+        "adv-long-in-simple-cls",
+        TaskType.CLASSIFICATION,
+        5000,
+        32,
+        ["economy", "balanced"],
+        note="长输入但分类任务简单, 小模型可做",
+    ),
+    EvalCase(
+        "adv-long-in-simple-ext",
+        TaskType.EXTRACTION,
+        5000,
+        128,
+        ["balanced", "quality"],
+        note="长输入抽取, 大上下文需要稳定模型",
+    ),
+    EvalCase(
+        "adv-tiny-input", TaskType.CLASSIFICATION, 16, 16, ["economy"], note="极小输入, 最简单场景"
+    ),
     # === prompt_preview 规则路径测试 (ComplexityEstimator 关键词) ===
-    EvalCase("prompt-reasoning-words", TaskType.ANALYSIS, 256, 256,
-             ["balanced", "quality"], QualityRequirement.HIGH,
-             prompt_preview="请分析一下这个方案的优缺点，对比两个选项，评估风险，说明为什么",
-             note="推理信号词密集, 应评估为高复杂度"),
-    EvalCase("prompt-technical-terms", TaskType.ANALYSIS, 256, 256,
-             ["balanced", "quality"],
-             prompt_preview="根据法律法规和合同条款，分析专利侵权风险，评估知识产权合规性",
-             note="技术术语密集(法律/合同/专利/合规), 高复杂度"),
-    EvalCase("prompt-structured-output", TaskType.EXTRACTION, 256, 256,
-             ["economy", "balanced"],
-             prompt_preview="请以JSON格式输出，包含表格、列表、分点，每个字段逐条说明",
-             note="结构化输出信号, extraction+MEDIUM用economy可接受"),
-    EvalCase("prompt-multi-question", TaskType.ANALYSIS, 256, 256,
-             ["balanced", "quality"],
-             prompt_preview="这个产品怎么样？价格合理吗？性能如何？值得买吗？请说明理由",
-             note="多问题(4个问号), 复杂度提升"),
-    EvalCase("prompt-simple-short", TaskType.CLASSIFICATION, 64, 32,
-             ["economy", "balanced"],
-             prompt_preview="判断这句话是正面还是负面",
-             note="简单短prompt, 低复杂度"),
-    EvalCase("prompt-code-debug", TaskType.CODE, 256, 512,
-             ["quality"], QualityRequirement.HIGH,
-             prompt_preview="这段Python代码运行报错，请调试并修复bug，解释错误原因",
-             note="代码调试+bug关键词, 高复杂度"),
-
+    EvalCase(
+        "prompt-reasoning-words",
+        TaskType.ANALYSIS,
+        256,
+        256,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        prompt_preview="请分析一下这个方案的优缺点，对比两个选项，评估风险，说明为什么",
+        note="推理信号词密集, 应评估为高复杂度",
+    ),
+    EvalCase(
+        "prompt-technical-terms",
+        TaskType.ANALYSIS,
+        256,
+        256,
+        ["balanced", "quality"],
+        prompt_preview="根据法律法规和合同条款，分析专利侵权风险，评估知识产权合规性",
+        note="技术术语密集(法律/合同/专利/合规), 高复杂度",
+    ),
+    EvalCase(
+        "prompt-structured-output",
+        TaskType.EXTRACTION,
+        256,
+        256,
+        ["economy", "balanced"],
+        prompt_preview="请以JSON格式输出，包含表格、列表、分点，每个字段逐条说明",
+        note="结构化输出信号, extraction+MEDIUM用economy可接受",
+    ),
+    EvalCase(
+        "prompt-multi-question",
+        TaskType.ANALYSIS,
+        256,
+        256,
+        ["balanced", "quality"],
+        prompt_preview="这个产品怎么样？价格合理吗？性能如何？值得买吗？请说明理由",
+        note="多问题(4个问号), 复杂度提升",
+    ),
+    EvalCase(
+        "prompt-simple-short",
+        TaskType.CLASSIFICATION,
+        64,
+        32,
+        ["economy", "balanced"],
+        prompt_preview="判断这句话是正面还是负面",
+        note="简单短prompt, 低复杂度",
+    ),
+    EvalCase(
+        "prompt-code-debug",
+        TaskType.CODE,
+        256,
+        512,
+        ["quality"],
+        QualityRequirement.HIGH,
+        prompt_preview="这段Python代码运行报错，请调试并修复bug，解释错误原因",
+        note="代码调试+bug关键词, 高复杂度",
+    ),
     # === 任务子类型扩展 ===
-    EvalCase("gen-翻译-短句", TaskType.GENERATION, 64, 128,
-             ["economy", "balanced"], note="短句翻译"),
-    EvalCase("gen-翻译-长文", TaskType.GENERATION, 2000, 2000,
-             ["balanced", "quality"], note="长文翻译, 大输入大输出"),
-    EvalCase("gen-改写润色", TaskType.GENERATION, 500, 500,
-             ["balanced", "quality"], note="改写润色需要理解力"),
-    EvalCase("gen-创意文案", TaskType.GENERATION, 64, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, note="创意写作需要质量"),
-    EvalCase("code-解释代码", TaskType.CODE, 512, 256,
-             ["balanced", "quality"], note="代码解释, 输入长输出短"),
-    EvalCase("code-写脚本", TaskType.CODE, 128, 512,
-             ["balanced", "quality"], note="写脚本"),
-    EvalCase("code-算法实现", TaskType.CODE, 256, 1024,
-             ["quality"], QualityRequirement.HIGH, note="算法实现需要大模型"),
-    EvalCase("ana-数据解读", TaskType.ANALYSIS, 1000, 512,
-             ["balanced", "quality"], note="数据解读分析"),
-    EvalCase("ana-方案对比", TaskType.ANALYSIS, 500, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, note="方案对比评估"),
-    EvalCase("sum-新闻摘要", TaskType.SUMMARIZATION, 800, 128,
-             ["economy", "balanced"], note="新闻摘要, 中等输入短输出"),
-    EvalCase("sum-会议纪要", TaskType.SUMMARIZATION, 3000, 512,
-             ["balanced", "quality"], note="会议纪要, 长输入"),
-    EvalCase("ext-表单提取", TaskType.EXTRACTION, 500, 256,
-             ["economy", "balanced"], note="表单字段提取"),
-    EvalCase("ext-多实体抽取", TaskType.EXTRACTION, 1500, 512,
-             ["balanced", "quality"], note="多实体复杂抽取"),
-
+    EvalCase(
+        "gen-翻译-短句", TaskType.GENERATION, 64, 128, ["economy", "balanced"], note="短句翻译"
+    ),
+    EvalCase(
+        "gen-翻译-长文",
+        TaskType.GENERATION,
+        2000,
+        2000,
+        ["balanced", "quality"],
+        note="长文翻译, 大输入大输出",
+    ),
+    EvalCase(
+        "gen-改写润色",
+        TaskType.GENERATION,
+        500,
+        500,
+        ["balanced", "quality"],
+        note="改写润色需要理解力",
+    ),
+    EvalCase(
+        "gen-创意文案",
+        TaskType.GENERATION,
+        64,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        note="创意写作需要质量",
+    ),
+    EvalCase(
+        "code-解释代码",
+        TaskType.CODE,
+        512,
+        256,
+        ["balanced", "quality"],
+        note="代码解释, 输入长输出短",
+    ),
+    EvalCase("code-写脚本", TaskType.CODE, 128, 512, ["balanced", "quality"], note="写脚本"),
+    EvalCase(
+        "code-算法实现",
+        TaskType.CODE,
+        256,
+        1024,
+        ["quality"],
+        QualityRequirement.HIGH,
+        note="算法实现需要大模型",
+    ),
+    EvalCase(
+        "ana-数据解读", TaskType.ANALYSIS, 1000, 512, ["balanced", "quality"], note="数据解读分析"
+    ),
+    EvalCase(
+        "ana-方案对比",
+        TaskType.ANALYSIS,
+        500,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        note="方案对比评估",
+    ),
+    EvalCase(
+        "sum-新闻摘要",
+        TaskType.SUMMARIZATION,
+        800,
+        128,
+        ["economy", "balanced"],
+        note="新闻摘要, 中等输入短输出",
+    ),
+    EvalCase(
+        "sum-会议纪要",
+        TaskType.SUMMARIZATION,
+        3000,
+        512,
+        ["balanced", "quality"],
+        note="会议纪要, 长输入",
+    ),
+    EvalCase(
+        "ext-表单提取", TaskType.EXTRACTION, 500, 256, ["economy", "balanced"], note="表单字段提取"
+    ),
+    EvalCase(
+        "ext-多实体抽取",
+        TaskType.EXTRACTION,
+        1500,
+        512,
+        ["balanced", "quality"],
+        note="多实体复杂抽取",
+    ),
     # === 批量场景扩展 ===
-    EvalCase("batch-100条分类", TaskType.CLASSIFICATION, 64, 32,
-             ["economy", "balanced"], item_count=100, note="100条分类批量"),
-    EvalCase("batch-500条分类", TaskType.CLASSIFICATION, 64, 32,
-             ["economy"], item_count=500, mode=RecommendationMode.ECONOMY, note="500条大批量, 成本敏感"),
-    EvalCase("batch-50条摘要", TaskType.SUMMARIZATION, 1000, 256,
-             ["balanced", "quality"], item_count=50, note="50条摘要批量"),
-    EvalCase("batch-20条分析", TaskType.ANALYSIS, 500, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, item_count=20, note="20条分析批量"),
-    EvalCase("batch-10条代码", TaskType.CODE, 256, 512,
-             ["quality"], QualityRequirement.HIGH, item_count=10, note="10条代码批量"),
-
+    EvalCase(
+        "batch-100条分类",
+        TaskType.CLASSIFICATION,
+        64,
+        32,
+        ["economy", "balanced"],
+        item_count=100,
+        note="100条分类批量",
+    ),
+    EvalCase(
+        "batch-500条分类",
+        TaskType.CLASSIFICATION,
+        64,
+        32,
+        ["economy"],
+        item_count=500,
+        mode=RecommendationMode.ECONOMY,
+        note="500条大批量, 成本敏感",
+    ),
+    EvalCase(
+        "batch-50条摘要",
+        TaskType.SUMMARIZATION,
+        1000,
+        256,
+        ["balanced", "quality"],
+        item_count=50,
+        note="50条摘要批量",
+    ),
+    EvalCase(
+        "batch-20条分析",
+        TaskType.ANALYSIS,
+        500,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        item_count=20,
+        note="20条分析批量",
+    ),
+    EvalCase(
+        "batch-10条代码",
+        TaskType.CODE,
+        256,
+        512,
+        ["quality"],
+        QualityRequirement.HIGH,
+        item_count=10,
+        note="10条代码批量",
+    ),
     # === 预算边界 ===
-    EvalCase("budget-刚好够economy", TaskType.CLASSIFICATION, 128, 32,
-             ["economy"], mode=RecommendationMode.ECONOMY, budget_micro_rmb=100,
-             note="预算刚好够economy"),
-    EvalCase("budget-中等预算", TaskType.GENERATION, 256, 512,
-             ["economy", "balanced"], budget_micro_rmb=2000, note="中等预算限制"),
-    EvalCase("budget-高预算不限", TaskType.ANALYSIS, 500, 512,
-             ["balanced", "quality"], QualityRequirement.HIGH, budget_micro_rmb=100000,
-             note="高预算, 不限制选择"),
-
+    EvalCase(
+        "budget-刚好够economy",
+        TaskType.CLASSIFICATION,
+        128,
+        32,
+        ["economy"],
+        mode=RecommendationMode.ECONOMY,
+        budget_micro_rmb=100,
+        note="预算刚好够economy",
+    ),
+    EvalCase(
+        "budget-中等预算",
+        TaskType.GENERATION,
+        256,
+        512,
+        ["economy", "balanced"],
+        budget_micro_rmb=2000,
+        note="中等预算限制",
+    ),
+    EvalCase(
+        "budget-高预算不限",
+        TaskType.ANALYSIS,
+        500,
+        512,
+        ["balanced", "quality"],
+        QualityRequirement.HIGH,
+        budget_micro_rmb=100000,
+        note="高预算, 不限制选择",
+    ),
     # === 截止时间边界 ===
-    EvalCase("deadline-极短", TaskType.CLASSIFICATION, 64, 32,
-             ["economy", "balanced"], deadline_s=5, note="5秒截止, 必须快"),
-    EvalCase("deadline-短", TaskType.CLASSIFICATION, 128, 64,
-             ["economy", "balanced"], deadline_s=30, note="30秒截止"),
-    EvalCase("deadline-宽松", TaskType.ANALYSIS, 1000, 512,
-             ["balanced", "quality"], deadline_s=3600, note="1小时截止, 不限制"),
-
+    EvalCase(
+        "deadline-极短",
+        TaskType.CLASSIFICATION,
+        64,
+        32,
+        ["economy", "balanced"],
+        deadline_s=5,
+        note="5秒截止, 必须快",
+    ),
+    EvalCase(
+        "deadline-短",
+        TaskType.CLASSIFICATION,
+        128,
+        64,
+        ["economy", "balanced"],
+        deadline_s=30,
+        note="30秒截止",
+    ),
+    EvalCase(
+        "deadline-宽松",
+        TaskType.ANALYSIS,
+        1000,
+        512,
+        ["balanced", "quality"],
+        deadline_s=3600,
+        note="1小时截止, 不限制",
+    ),
     # === 模式×任务组合 ===
-    EvalCase("mode-economy-生成", TaskType.GENERATION, 128, 256,
-             ["economy", "balanced"], mode=RecommendationMode.ECONOMY, note="economy模式生成"),
-    EvalCase("mode-economy-摘要", TaskType.SUMMARIZATION, 500, 256,
-             ["economy", "balanced"], mode=RecommendationMode.ECONOMY, note="economy模式摘要"),
-    EvalCase("mode-quality-分类", TaskType.CLASSIFICATION, 128, 32,
-             ["quality"], mode=RecommendationMode.QUALITY, note="quality模式分类(过度质量)"),
-    EvalCase("mode-quality-抽取", TaskType.EXTRACTION, 256, 128,
-             ["quality"], mode=RecommendationMode.QUALITY, note="quality模式抽取"),
-    EvalCase("mode-smart-关键质量", TaskType.ANALYSIS, 500, 512,
-             ["quality"], QualityRequirement.CRITICAL, note="smart模式+关键质量"),
-
+    EvalCase(
+        "mode-economy-生成",
+        TaskType.GENERATION,
+        128,
+        256,
+        ["economy", "balanced"],
+        mode=RecommendationMode.ECONOMY,
+        note="economy模式生成",
+    ),
+    EvalCase(
+        "mode-economy-摘要",
+        TaskType.SUMMARIZATION,
+        500,
+        256,
+        ["economy", "balanced"],
+        mode=RecommendationMode.ECONOMY,
+        note="economy模式摘要",
+    ),
+    EvalCase(
+        "mode-quality-分类",
+        TaskType.CLASSIFICATION,
+        128,
+        32,
+        ["quality"],
+        mode=RecommendationMode.QUALITY,
+        note="quality模式分类(过度质量)",
+    ),
+    EvalCase(
+        "mode-quality-抽取",
+        TaskType.EXTRACTION,
+        256,
+        128,
+        ["quality"],
+        mode=RecommendationMode.QUALITY,
+        note="quality模式抽取",
+    ),
+    EvalCase(
+        "mode-smart-关键质量",
+        TaskType.ANALYSIS,
+        500,
+        512,
+        ["quality"],
+        QualityRequirement.CRITICAL,
+        note="smart模式+关键质量",
+    ),
     # === 极端场景 ===
-    EvalCase("extreme-max-input", TaskType.SUMMARIZATION, 30000, 1024,
-             ["balanced", "quality"], note="极大输入(30K token)"),
-    EvalCase("extreme-max-output", TaskType.GENERATION, 256, 2048,
-             ["balanced", "quality"], note="极长输出(2048 token)"),
-    EvalCase("extreme-both-large", TaskType.ANALYSIS, 10000, 1024,
-             ["quality"], QualityRequirement.HIGH, note="大输入+大输出+分析"),
-    EvalCase("extreme-code-long", TaskType.CODE, 1000, 2048,
-             ["quality"], QualityRequirement.HIGH, note="长代码生成"),
+    EvalCase(
+        "extreme-max-input",
+        TaskType.SUMMARIZATION,
+        30000,
+        1024,
+        ["balanced", "quality"],
+        note="极大输入(30K token)",
+    ),
+    EvalCase(
+        "extreme-max-output",
+        TaskType.GENERATION,
+        256,
+        2048,
+        ["balanced", "quality"],
+        note="极长输出(2048 token)",
+    ),
+    EvalCase(
+        "extreme-both-large",
+        TaskType.ANALYSIS,
+        10000,
+        1024,
+        ["quality"],
+        QualityRequirement.HIGH,
+        note="大输入+大输出+分析",
+    ),
+    EvalCase(
+        "extreme-code-long",
+        TaskType.CODE,
+        1000,
+        2048,
+        ["quality"],
+        QualityRequirement.HIGH,
+        note="长代码生成",
+    ),
 ]
 
 
 # ---------------------------------------------------------------------------
 # 评估器
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class CaseResult:
@@ -499,7 +1048,7 @@ class RecommendationEvaluator:
 
     def _check_mode_consistency(self, case: EvalCase, result) -> bool:
         """检查模式行为是否一致。"""
-        all_candidates = [result] + list(result.alternatives)
+        all_candidates = [result, *list(result.alternatives)]
         if case.mode == RecommendationMode.ECONOMY:
             # 应选最低价可行模型
             min_price = min(c.estimated_price_micro_rmb for c in all_candidates)
@@ -519,6 +1068,7 @@ class RecommendationEvaluator:
 # 鲁棒性测试
 # ---------------------------------------------------------------------------
 
+
 def run_robustness_test(models: list[ModelRecord], base_case: EvalCase) -> dict:
     """输入 token ±20% 时推荐是否稳定。"""
     evaluator = RecommendationEvaluator(models)
@@ -534,13 +1084,15 @@ def run_robustness_test(models: list[ModelRecord], base_case: EvalCase) -> dict:
             mode=base_case.mode,
         )
         res = evaluator.run_case(case)
-        variants.append({
-            "delta_pct": delta_pct,
-            "input_tokens": case.input_tokens,
-            "recommended_tier": res.recommended_tier,
-            "recommended_model": res.recommended_model_id,
-            "tier_hit": res.tier_hit,
-        })
+        variants.append(
+            {
+                "delta_pct": delta_pct,
+                "input_tokens": case.input_tokens,
+                "recommended_tier": res.recommended_tier,
+                "recommended_model": res.recommended_model_id,
+                "tier_hit": res.tier_hit,
+            }
+        )
     tiers = {v["recommended_tier"] for v in variants}
     return {
         "base_case": base_case.name,
@@ -553,6 +1105,7 @@ def run_robustness_test(models: list[ModelRecord], base_case: EvalCase) -> dict:
 # ---------------------------------------------------------------------------
 # 能耗分级影响测试
 # ---------------------------------------------------------------------------
+
 
 def run_energy_tier_impact_test(models: list[ModelRecord]) -> dict:
     """对比不同能耗数据等级对推荐结果的影响。"""
@@ -599,6 +1152,7 @@ def run_energy_tier_impact_test(models: list[ModelRecord]) -> dict:
 # ---------------------------------------------------------------------------
 # 报告生成
 # ---------------------------------------------------------------------------
+
 
 def generate_report(results: list[CaseResult]) -> dict:
     total = len(results)
@@ -669,9 +1223,24 @@ def generate_report(results: list[CaseResult]) -> dict:
         "by_task_type": by_task,
         "by_mode": by_mode,
         "confidence_calibration": {
-            "high(>=70%)": {"count": len(high_conf), "tier_hit_rate": round(sum(1 for r in high_conf if r.tier_hit) / max(1, len(high_conf)) * 100, 1)},
-            "mid(40-70%)": {"count": len(mid_conf), "tier_hit_rate": round(sum(1 for r in mid_conf if r.tier_hit) / max(1, len(mid_conf)) * 100, 1)},
-            "low(<40%)": {"count": len(low_conf), "tier_hit_rate": round(sum(1 for r in low_conf if r.tier_hit) / max(1, len(low_conf)) * 100, 1)},
+            "high(>=70%)": {
+                "count": len(high_conf),
+                "tier_hit_rate": round(
+                    sum(1 for r in high_conf if r.tier_hit) / max(1, len(high_conf)) * 100, 1
+                ),
+            },
+            "mid(40-70%)": {
+                "count": len(mid_conf),
+                "tier_hit_rate": round(
+                    sum(1 for r in mid_conf if r.tier_hit) / max(1, len(mid_conf)) * 100, 1
+                ),
+            },
+            "low(<40%)": {
+                "count": len(low_conf),
+                "tier_hit_rate": round(
+                    sum(1 for r in low_conf if r.tier_hit) / max(1, len(low_conf)) * 100, 1
+                ),
+            },
         },
         "failures": failures,
         "error_cases": [{"name": r.case.name, "error": r.error} for r in errors],
@@ -686,9 +1255,13 @@ def print_report(report: dict, results: list[CaseResult]) -> None:
     print(f"\n  总用例: {s['total_cases']}  |  错误: {s['errors']}  |  有效: {s['valid_cases']}")
     print()
     print("  ┌─ 核心指标 ─────────────────────────────────────────────────────┐")
-    print(f"  │  档位命中率      : {s['tier_hit_rate']:>5.1f}%  ({s['tier_hit_rate']/100*s['valid_cases']:.0f}/{s['valid_cases']})          │")
+    print(
+        f"  │  档位命中率      : {s['tier_hit_rate']:>5.1f}%  ({s['tier_hit_rate'] / 100 * s['valid_cases']:.0f}/{s['valid_cases']})          │"
+    )
     print(f"  │  Top-3 覆盖率    : {s['top3_coverage']:>5.1f}%                          │")
-    print(f"  │  约束满足率      : {s['constraint_satisfaction']:>5.1f}%                          │")
+    print(
+        f"  │  约束满足率      : {s['constraint_satisfaction']:>5.1f}%                          │"
+    )
     print(f"  │  模式一致性      : {s['mode_consistency']:>5.1f}%                          │")
     print("  └──────────────────────────────────────────────────────────────────┘")
 
@@ -711,7 +1284,9 @@ def print_report(report: dict, results: list[CaseResult]) -> None:
     cal = report["confidence_calibration"]
     print("\n  ┌─ 置信度校准 ───────────────────────────────────────────────────┐")
     for label, d in cal.items():
-        print(f"  │  置信度 {label:12s}  {d['count']:>3d} 个用例, 命中率 {d['tier_hit_rate']:>5.1f}%      │")
+        print(
+            f"  │  置信度 {label:12s}  {d['count']:>3d} 个用例, 命中率 {d['tier_hit_rate']:>5.1f}%      │"
+        )
     print("  └──────────────────────────────────────────────────────────────────┘")
 
     if report["failures"]:
@@ -735,11 +1310,14 @@ def print_report(report: dict, results: list[CaseResult]) -> None:
 # 主函数
 # ---------------------------------------------------------------------------
 
+
 def main():
     parser = argparse.ArgumentParser(description="GreenFlex 推荐系统离线评估")
     parser.add_argument("--output", "-o", type=str, help="保存 JSON 报告到文件")
     parser.add_argument("--strict", action="store_true", help="指标不达标时退出码非0")
-    parser.add_argument("--min-tier-hit", type=float, default=70.0, help="strict 模式下档位命中率最低阈值(%%)")
+    parser.add_argument(
+        "--min-tier-hit", type=float, default=70.0, help="strict 模式下档位命中率最低阈值(%%)"
+    )
     args = parser.parse_args()
 
     print("加载模型目录...")
@@ -754,27 +1332,37 @@ def main():
     for i, case in enumerate(EVAL_CASES, 1):
         res = evaluator.run_case(case)
         status = "✓" if res.tier_hit else ("✗" if not res.error else "ERROR")
-        print(f"  [{i:2d}/{len(EVAL_CASES)}] {status} {case.name:30s} "
-              f"→ {res.recommended_tier or 'N/A':10s} "
-              f"(期望: {','.join(case.expected_tiers)})")
+        print(
+            f"  [{i:2d}/{len(EVAL_CASES)}] {status} {case.name:30s} "
+            f"→ {res.recommended_tier or 'N/A':10s} "
+            f"(期望: {','.join(case.expected_tiers)})"
+        )
         results.append(res)
 
     # 鲁棒性测试
     print("\n运行鲁棒性测试 (token ±20%)...")
     robust_base = EvalCase(
-        name="robust-base", task_type=TaskType.CLASSIFICATION,
-        input_tokens=128, output_tokens=32,
+        name="robust-base",
+        task_type=TaskType.CLASSIFICATION,
+        input_tokens=128,
+        output_tokens=32,
         expected_tiers=["economy", "balanced"],
     )
     robustness = run_robustness_test(models, robust_base)
-    print(f"  档位稳定: {'是' if robustness['stable'] else '否'}  "
-          f"出现档位: {robustness['distinct_tiers']}")
+    print(
+        f"  档位稳定: {'是' if robustness['stable'] else '否'}  "
+        f"出现档位: {robustness['distinct_tiers']}"
+    )
 
     # 能耗分级影响测试
     print("\n运行能耗数据分级影响测试...")
     energy_impact = run_energy_tier_impact_test(models)
-    print(f"  有能耗数据: {energy_impact['with_energy_data']['tier']} / {energy_impact['with_energy_data']['model']}")
-    print(f"  无能耗数据: {energy_impact['without_energy_data']['tier']} / {energy_impact['without_energy_data']['model']}")
+    print(
+        f"  有能耗数据: {energy_impact['with_energy_data']['tier']} / {energy_impact['with_energy_data']['model']}"
+    )
+    print(
+        f"  无能耗数据: {energy_impact['without_energy_data']['tier']} / {energy_impact['without_energy_data']['model']}"
+    )
     print(f"  推荐结果变化: {'是' if energy_impact['recommendation_changed'] else '否'}")
 
     # 生成报告
@@ -816,12 +1404,14 @@ def main():
     # strict 模式
     if args.strict:
         if report["summary"]["tier_hit_rate"] < args.min_tier_hit:
-            print(f"\n[STRICT] 档位命中率 {report['summary']['tier_hit_rate']}% 低于阈值 {args.min_tier_hit}%")
+            print(
+                f"\n[STRICT] 档位命中率 {report['summary']['tier_hit_rate']}% 低于阈值 {args.min_tier_hit}%"
+            )
             sys.exit(1)
         if report["summary"]["constraint_satisfaction"] < 100:
-            print(f"\n[STRICT] 约束满足率未达 100%")
+            print("\n[STRICT] 约束满足率未达 100%")
             sys.exit(1)
-        print(f"\n[STRICT] 所有指标达标")
+        print("\n[STRICT] 所有指标达标")
 
     sys.exit(0)
 
