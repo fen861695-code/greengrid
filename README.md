@@ -479,7 +479,7 @@ GreenGrid/
 | 图表 | Recharts | 3.9 |
 | 数据请求 | TanStack Query + openapi-fetch | 5.10 / 0.15 |
 | AI | OpenAI 兼容 API（function-calling） | — |
-| 质量门禁 | ruff + mypy(strict) + pytest + tsc + vitest | 后端 268 用例 / 前端 10 用例 |
+| 质量门禁 | ruff + mypy(strict) + pytest(覆盖率≥80%) + tsc + vitest | 后端 368 用例 / 前端 10 用例 |
 
 ---
 

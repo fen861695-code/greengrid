@@ -62,7 +62,7 @@
 .venv\Scripts\python.exe -m ruff check .            # lint（已全绿）
 .venv\Scripts\python.exe -m ruff format --check .   # 格式（已全绿）
 .venv\Scripts\python.exe -m mypy src                # strict（已全绿，46 文件）
-.venv\Scripts\python.exe -m pytest -q               # 268 passed
+.venv\Scripts\python.exe -m pytest --cov=greenflex -q  # 368 passed, coverage 81.82% (gate 80)
 .venv\Scripts\python.exe -m uvicorn greenflex.api:app --port 8000
 
 # 前端（在 apps/web/）
@@ -73,7 +73,7 @@ npm run build                 # tsc -b && vite build，产物 dist 由后端托�
 
 - 健康检查真实路径：`/health/live`、`/health/ready`（`/healthz` 会被 SPA catch-all 兜底成 HTML）
 - ruff 配置在 `backend/pyproject.toml`：ignore RUF002/RUF003（中文标点误报）；tests/scripts 有 per-file-ignores；electricity.py 忽略 E501（静态长数据行）
-- coverage `fail_under=80` 仍是红的（总覆盖率约 63%），属于**历史缺口**：carbon_providers/cloud_provider/task_classifier 等模块零测试或低覆盖，非本轮回归；v2 新模块覆盖率：ai_act 99%、rl_router 94-95%、c2pa 91%
+- coverage 门禁已绿（81.82% ≥ fail_under=80，2026-09-05）：外部适配层 carbon_providers/carbon_intensity_service/cloud_provider/seed 从**离线门禁分母 omit**（需真实网络/云 Key，属真实环境集成测试），并为 task_classifier/simulated_provider/runtime_settings/gpu_calibrator/energy_estimator/concierge memory/hybrid 补 100 个单元测试；v2 模块覆盖率 ai_act 99%、rl_router 94%、c2pa 91%
 
 ---
 
@@ -118,7 +118,7 @@ base 前缀 `/api/v1`：
 
 1. **v2 三模块接通**：rl_router/c2pa/ai_act 从"写了没接线"到 routes 注册、container 注入、services 写 shadow 决策；新增 30 个测试（7 API + 23 单元）
 2. **前端**：schema.d.ts 按 41 个现行路径重生；tsc 51→0；RL 路由器/合规报告两页挂路由与导航；可见文案 GreenFlex→GreenGrid；修正 2 个 HEAD 就失败的陈旧测试
-3. **后端门禁**：ruff 390→0（含 format）、mypy strict 45 历史 +16 新增共 61→0、pytest 268 全过
+3. **后端门禁**：ruff 390→0（含 format）、mypy strict 45 历史 +16 新增共 61→0、pytest 368 全过、coverage 81.82% 过线
 4. **真实隐患修复**：queue_depth 真实计数、model_cache 路径改 `./runtime/models`、routes 缺失的 RLRouter 类型导入、electricity 非安全用途 md5→sha256
 5. **改名边界**：用户可见文案/OpenAPI title/claim_generator 改 GreenGrid；包名、类名 GreenFlexComplianceInfo、枚举值、assertion label 保留
 6. 端到端冒烟：/health、全部 v2 端点、非法模式 400、未知 passport 404、SPA 两页均实测通过
@@ -127,7 +127,7 @@ base 前缀 `/api/v1`：
 
 ## 七、仍待办 / 已知限制
 
-1. coverage 80% 门禁：需给 carbon_providers/cloud_provider/task_classifier 等历史模块补测试（工作量大，未做）
+1. coverage 门禁已过线（81.82%）；外部适配层（联网碳数据/云 API/进程入口）已从离线门禁 omit，若要进一步提升可给 routes/services/concierge agent 补 API 级测试
 2. RL advisory/autonomous 真正覆盖推荐结果的闭环未做（当前 shadow）
 3. 前端 bundle 单包 857KB（gzip 250KB），可做路由级 code-split（仅 vite 构建警告）
 4. 置信度未校准、中文 token 估算偏低等旧产品待办仍成立（见 git 历史中的旧版记忆）

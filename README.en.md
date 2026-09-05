@@ -445,7 +445,7 @@ Start the backend and visit http://127.0.0.1:8000/docs for interactive Swagger U
 | Charts | Recharts | 3.9 |
 | Data fetching | TanStack Query + openapi-fetch | 5.10 / 0.15 |
 | AI | OpenAI-compatible API (function-calling) | — |
-| Quality gates | ruff + mypy(strict) + pytest + tsc + vitest | 268 backend / 10 frontend tests |
+| Quality gates | ruff + mypy(strict) + pytest(coverage>=80%) + tsc + vitest | 368 backend / 10 frontend tests |
 
 ---
 
