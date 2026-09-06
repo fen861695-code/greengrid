@@ -42,6 +42,10 @@
 | `ai_act_compliance.py` | EU AI Act 合规评估（JSON + Markdown 报告） |
 | `electricity.py` | 九大电力交易模块数据 + 7 个飞书智能体（静态模拟数据，长数据行，E501 已 per-file ignore） |
 | `feishu_live.py` | **真实飞书 Aily 桥接**：lark-cli 群内 @机器人→轮询话题线程取真实回答；跳过 Working/Completed 进度条消息；失败自动回退 electricity 离线话术 |
+| `data_sources.py` | **第一批**：三数据域（负荷/电价/任务）live/simulated 状态注册表，进程内单例 registry，导入数据只存内存 |
+| `data_import.py` | **第一批**：零依赖 CSV 导入器，中英文表头别名、坏行跳过、模板常量 TEMPLATES |
+| `workload_model.py` | **第一批**：任务四分类（刚性/短时可推迟/长时连续/长时可中断）+ 柔性画像汇总 |
+| `scheduler.py` | **第一批**：日前优化 v1，可解释贪心时移（绿电加权打分、不超原峰、柔性电量守恒），导入数据优先否则内置样例 |
 | `catalog.py` | 35 模型目录（15 本地 + 20 云；enabled=10 本地 + 20 云） |
 | `energy_estimator.py` | L1-L5 五级能耗估算 |
 | `concierge/` | LLM function-calling 智能管家（agent/llm_client/tools/memory/router/schemas） |
@@ -50,7 +54,7 @@
 
 ### 前端 `apps/web/src/`
 
-- `pages/`：Workspace（工作台，index 路由）、Chat、Preview、Electricity（9 标签页+飞书联动）、CarbonSignal、**RLRouter**、**Compliance**、BatchOrder、Orders、OrderDetail、Passport、Settings —— 共 12 个页面、10 个主导航项
+- `pages/`：Workspace（工作台，index 路由）、Chat、Preview、Electricity（10 标签页，含**协同优化**：数据源状态/CSV上传/柔性画像/日前优化对比）、CarbonSignal、**RLRouter**、**Compliance**、BatchOrder、Orders、OrderDetail、Passport、Settings —— 共 12 个页面、10 个主导航项
 - `api/`：openapi-fetch client、类型 `schema.d.ts`（生成物）、electricity 类型
 - 测试：`vitest run`（App.test.tsx 走 MSW 风格 installFetch mock）
 
@@ -63,7 +67,7 @@
 .venv\Scripts\python.exe -m ruff check .            # lint（已全绿）
 .venv\Scripts\python.exe -m ruff format --check .   # 格式（已全绿）
 .venv\Scripts\python.exe -m mypy src                # strict（已全绿，46 文件）
-.venv\Scripts\python.exe -m pytest --cov=greenflex -q  # 384 passed, coverage 81.99% (gate 80)
+.venv\Scripts\python.exe -m pytest --cov=greenflex -q  # 402 passed, coverage 82.25% (gate 80)
 .venv\Scripts\python.exe -m uvicorn greenflex.api:app --port 8000
 
 # 前端（在 apps/web/）
@@ -75,6 +79,7 @@ npm run build                 # tsc -b && vite build，产物 dist 由后端托�
 - 健康检查真实路径：`/health/live`、`/health/ready`（`/healthz` 会被 SPA catch-all 兜底成 HTML）
 - ruff 配置在 `backend/pyproject.toml`：ignore RUF002/RUF003（中文标点误报）；tests/scripts 有 per-file-ignores；electricity.py 忽略 E501（静态长数据行）
 - coverage 门禁已绿（81.82% ≥ fail_under=80，2026-09-05）：外部适配层 carbon_providers/carbon_intensity_service/cloud_provider/seed 从**离线门禁分母 omit**（需真实网络/云 Key，属真实环境集成测试），并为 task_classifier/simulated_provider/runtime_settings/gpu_calibrator/energy_estimator/concierge memory/hybrid 补 100 个单元测试；v2 模块覆盖率 ai_act 99%、rl_router 94%、c2pa 91%
+- **第一批算电协同改造完成（2026-09-06）**：新增 data_sources/data_import/workload_model/scheduler 四模块 + tests/test_coordination_unit.py（19 例）；routes 新增 6 个 /electricity 端点（data-sources、reset、template、import、coordination/optimize、coordination/workload）；前端 ElectricityPage 加"协同优化"Tab 与全局真实/模拟徽标；docs/数据模板/ 三份 CSV 模板+填表说明；全过程见 docs/改造记录.md。关键约束：导入只存内存、优化默认不超原峰（peak_headroom=0）、零新依赖（CSV 标准库、贪心不用 scipy）。门禁 402 passed/82.25%。
 - **真实飞书桥接已接通（2026-09-05）**：backend/.env 配 FEISHU_CHAT_ID + 7 个 FEISHU_AGENT_OPENIDS（群「ai数据中心团队」，.env 不入库）；开关 GREENFLEX_FEISHU_LIVE_ENABLED；新增 GET /electricity/feishu/status；ask 响应带 source=live/simulated、latency_ms；实测能效/绿电/政策三个智能体真实应答 15-26s；注意 Aily 线程里先有 Working/Completed 进度消息要跳过；thread_id 在首条回复出现后才挂到根消息上，故发现线程与取回复合并为一个轮询循环
 
 ---

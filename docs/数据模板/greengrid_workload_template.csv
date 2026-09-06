@@ -1,0 +1,4 @@
+task_id,task_type,power_mw,gpu_count,duration_hours,deadline_hours,interruptible,earliest_hour,latest_hour
+T001,离线训练,2.0,256,4,12,是,0,20
+T002,在线推理,0.5,64,24,0,否,0,24
+T003,批处理渲染,1.2,128,2,8,是,2,18

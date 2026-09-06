@@ -21,12 +21,15 @@ from greenflex.ai_act_compliance import (
 from greenflex.c2pa import TokenPassportC2PA
 from greenflex.config import get_settings
 from greenflex.container import ServiceContainer
+from greenflex.data_import import TEMPLATES, parse_csv
+from greenflex.data_sources import DOMAIN_KEYS, registry
 from greenflex.db import get_session
 from greenflex.domain import DomainError, ModelTier
 from greenflex.feishu_live import FeishuLiveBridge
 from greenflex.models import ModelRecord, PassportRecord
 from greenflex.rl_router import RLMode, RLRouter
 from greenflex.runtime_settings import validate_api_key
+from greenflex.scheduler import run_day_ahead
 from greenflex.schemas import (
     CarbonCalendarDay,
     CarbonCalendarHour,
@@ -66,6 +69,7 @@ from greenflex.services import (
     results_csv,
 )
 from greenflex.signals import GRID_REGIONS, SyntheticEnergySignalProvider
+from greenflex.workload_model import assess_portfolio
 
 router = APIRouter(prefix="/api/v1")
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -476,6 +480,95 @@ async def feishu_ask(req: _FeishuAskRequest) -> dict[str, Any]:
         "latency_ms": latency_ms,
         "messages": electricity.feishu_get_messages(),
     }
+
+
+# ---------------------------------------------------------------------------
+# Compute-power coordination: data-source status, CSV import, day-ahead
+# optimization and workload flexibility (batch-1 landing upgrade)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/electricity/data-sources")
+async def data_sources_status() -> dict[str, Any]:
+    """Live/simulated status of every importable electricity data domain."""
+    return registry.snapshot()
+
+
+@router.post("/electricity/data-sources/reset/{domain}")
+async def data_sources_reset(domain: str) -> dict[str, Any]:
+    """Drop imported data for one domain and return to built-in simulation."""
+    if domain not in DOMAIN_KEYS:
+        raise DomainError("unknown_domain", f"未知数据域：{domain}", 404)
+    registry.reset_domain(domain)
+    return registry.snapshot()
+
+
+@router.get("/electricity/import/template/{domain}")
+async def import_template(domain: str) -> Response:
+    """Download the canonical CSV template for a data domain."""
+    if domain not in TEMPLATES:
+        raise DomainError("unknown_domain", f"未知数据域：{domain}", 404)
+    filename = f"greengrid_{domain}_template.csv"
+    return Response(
+        content=TEMPLATES[domain],
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/electricity/import/{domain}")
+async def import_csv(
+    domain: str,
+    file: UploadFile = File(...),  # noqa: B008 - FastAPI DI idiom
+) -> dict[str, Any]:
+    """Parse and register an uploaded CSV file for a data domain."""
+    if domain not in DOMAIN_KEYS:
+        raise DomainError("unknown_domain", f"未知数据域：{domain}", 404)
+    raw = await file.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("gbk", errors="replace")
+    result = parse_csv(domain, text)
+    if result.ok:
+        registry.mark_imported(
+            domain,
+            result.records,
+            source_file=file.filename or "uploaded.csv",
+            updated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        )
+    return {
+        "domain": domain,
+        "accepted": result.accepted,
+        "skipped": result.skipped,
+        "ok": result.ok,
+        "errors": result.errors,
+        "warnings": result.warnings,
+        "mapped_columns": result.mapped_columns,
+        "status": registry.snapshot(),
+    }
+
+
+class _OptimizeRequest(BaseModel):
+    green_weight: float = 0.05
+    peak_headroom: float = 0.0
+
+
+@router.post("/electricity/coordination/optimize")
+async def coordination_optimize(req: _OptimizeRequest | None = None) -> dict[str, Any]:
+    """Day-ahead flexible-load optimization on imported data or the sample."""
+    green_weight = req.green_weight if req else 0.05
+    peak_headroom = req.peak_headroom if req else 0.15
+    return run_day_ahead(green_weight=green_weight, peak_headroom=peak_headroom)
+
+
+@router.get("/electricity/coordination/workload")
+async def coordination_workload() -> dict[str, Any]:
+    """Flexibility assessment of the imported workload list (empty in demo)."""
+    tasks = registry.get_dataset("workload")
+    assessment = assess_portfolio(tasks)
+    assessment["source"] = "live" if tasks else "simulated"
+    return assessment
 
 
 def _route_question(question: str) -> str:

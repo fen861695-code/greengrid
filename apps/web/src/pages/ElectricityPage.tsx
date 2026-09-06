@@ -3,7 +3,8 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Battery, Bolt, CalendarClock,
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
-  Receipt, Send, ShieldAlert, Timer, TrendingDown, TrendingUp, Zap,
+  Receipt, RotateCcw, Send, ShieldAlert, Timer, TrendingDown, TrendingUp,
+  Upload, Zap,
 } from 'lucide-react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend,
@@ -12,13 +13,17 @@ import {
 import { useState } from 'react'
 
 import { PageHeader } from '../components/PageHeader'
-import { electricityApi } from '../api/electricity'
+import {
+  electricityApi, templateUrl,
+  type DataSourceStatus, type ImportOutcome, type OptimizeResult, type WorkloadFlex,
+} from '../api/electricity'
 
 const TABS = [
   { key: 'workbench', label: '交易工作台', icon: Gauge },
   { key: 'market', label: '市场总览', icon: Radio },
   { key: 'price', label: '电价分析', icon: TrendingUp },
   { key: 'load', label: '负荷调度', icon: Battery },
+  { key: 'coordination', label: '协同优化', icon: Zap },
   { key: 'strategy', label: '交易策略', icon: LineIcon },
   { key: 'green', label: '绿电合规', icon: Leaf },
   { key: 'dr', label: '需求响应', icon: PlugZap },
@@ -737,16 +742,251 @@ function FeishuTab() {
   )
 }
 
+/* ===================== Coordination (batch-1) ===================== */
+const DOMAIN_LABEL: Record<string, string> = {
+  load_curve: '机房负荷曲线',
+  price_curve: '市场电价曲线',
+  workload: '算力任务清单',
+}
+
+function ModeBadge({ mode }: { mode: 'live' | 'simulated' }) {
+  return (
+    <span style={{
+      fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 999, whiteSpace: 'nowrap',
+      color: mode === 'live' ? '#15803d' : '#92400e',
+      background: mode === 'live' ? 'rgba(34,197,94,0.12)' : 'rgba(245,158,11,0.14)',
+    }}>
+      {mode === 'live' ? '● 真实数据' : '○ 模拟数据'}
+    </span>
+  )
+}
+
+function DataSourceStrip({ status, onReset }: {
+  status?: DataSourceStatus; onReset: (d: string) => void
+}) {
+  if (!status) return null
+  return (
+    <Card>
+      <h3><Upload size={16} /> 数据源状态（真实 / 模拟双模式）
+        <span style={{ marginLeft: 10 }}><ModeBadge mode={status.overall} /></span>
+        <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--muted)' }}>
+          真实 {status.live_count} 项 · 模拟 {status.simulated_count} 项
+        </span>
+      </h3>
+      <div className="el-schedule-list">
+        {status.domains.map(d => (
+          <div key={d.key} className="el-schedule" style={{ borderLeftColor: d.mode === 'live' ? '#22c55e' : '#f59e0b' }}>
+            <div className="el-schedule-head">
+              <b>{d.label}</b>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <ModeBadge mode={d.mode} />
+                {d.mode === 'live' && (
+                  <button className="el-quick-btn" style={{ padding: '2px 8px' }}
+                    onClick={() => onReset(d.key)} title="清除导入的数据，恢复模拟">
+                    <RotateCcw size={12} /> 恢复模拟
+                  </button>
+                )}
+              </span>
+            </div>
+            <p>
+              {d.mode === 'live'
+                ? `已导入 ${d.rows} 行 · 来源文件：${d.source_file ?? '-'} · 时间：${d.updated_at ?? '-'}`
+                : '尚未导入，当前使用内置模拟数据；上传 CSV 后自动切换为真实数据'}
+            </p>
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+function ImportRow({ domain, onUploaded }: {
+  domain: string; onUploaded: () => void
+}) {
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [outcome, setOutcome] = useState<ImportOutcome | null>(null)
+  const [error, setError] = useState('')
+
+  const doUpload = async () => {
+    if (!file) return
+    setBusy(true); setError(''); setOutcome(null)
+    try {
+      const res = await electricityApi.importCsv(domain, file)
+      setOutcome(res)
+      if (res.ok) { setFile(null); onUploaded() }
+    } catch (e) { setError(e instanceof Error ? e.message : '上传失败') }
+    setBusy(false)
+  }
+
+  return (
+    <div style={{ padding: '10px 0', borderBottom: '1px solid #ffffff10' }}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <b style={{ minWidth: 96 }}>{DOMAIN_LABEL[domain] ?? domain}</b>
+        <a href={templateUrl(domain)} download
+          style={{ fontSize: 12, color: '#00d4ff' }}>下载CSV模板</a>
+        <input type="file" accept=".csv,text/csv"
+          onChange={e => setFile(e.target.files?.[0] ?? null)} />
+        <button className="el-quick-btn" disabled={!file || busy} onClick={doUpload}>
+          <Upload size={13} /> {busy ? '解析中...' : '上传并切换真实数据'}
+        </button>
+      </div>
+      {outcome && (
+        <p style={{ fontSize: 12, margin: '6px 0 0',
+          color: outcome.ok ? '#22c55e' : '#f59e0b' }}>
+          {outcome.ok
+            ? `导入成功：接受 ${outcome.accepted} 行${outcome.skipped ? `，跳过 ${outcome.skipped} 行` : ''}`
+            : `导入失败：${outcome.errors.join('；')}`}
+          {outcome.warnings.length > 0 && `（提示：${outcome.warnings.join('；')}）`}
+        </p>
+      )}
+      {error && <p style={{ fontSize: 12, color: '#ef4444', margin: '6px 0 0' }}>{error}</p>}
+    </div>
+  )
+}
+
+function WorkloadFlexCard({ data }: { data?: WorkloadFlex }) {
+  if (!data) return null
+  const colors: Record<string, string> = {
+    rigid: '#94a3b8', deferrable_short: '#00d4ff',
+    continuous_long: '#8b5cf6', interruptible_long: '#22c55e',
+  }
+  return (
+    <Card>
+      <h3><Battery size={16} /> 算力任务柔性画像 <ModeBadge mode={data.source} /></h3>
+      <div className="el-stat-grid">
+        <StatCard icon={Zap} label="任务总功率" value={`${fmt(data.total_mw, 2)} MW`} color="#00d4ff" />
+        <StatCard icon={TrendingDown} label="可错峰功率" value={`${fmt(data.flexible_mw, 2)} MW`}
+          sub={`占比 ${data.flexible_pct}%`} color="#22c55e" />
+        <StatCard icon={ShieldAlert} label="刚性功率" value={`${fmt(data.rigid_mw, 2)} MW`} color="#94a3b8" />
+        <StatCard icon={MessageSquare} label="任务数量" value={`${data.task_count}`} color="#8b5cf6" />
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+        {data.breakdown.map(b => (
+          <div key={b.flex_class}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+              <span>{b.label_zh}（{b.task_count} 个）</span><span>{fmt(b.power_mw, 2)} MW</span>
+            </div>
+            <div style={{ height: 8, borderRadius: 6, background: '#ffffff10', overflow: 'hidden' }}>
+              <div style={{
+                height: '100%', width: `${data.total_mw ? 100 * b.power_mw / data.total_mw : 0}%`,
+                background: colors[b.flex_class] ?? '#00d4ff',
+              }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10 }}>{data.assumption}</p>
+    </Card>
+  )
+}
+
+function CoordinationTab() {
+  const { data: status, refetch } = useQuery({
+    queryKey: ['el-datasources'], queryFn: electricityApi.dataSources,
+  })
+  const { data: workload } = useQuery({
+    queryKey: ['el-workload-flex'], queryFn: electricityApi.workload,
+  })
+  const [result, setResult] = useState<OptimizeResult | null>(null)
+  const [running, setRunning] = useState(false)
+
+  const runOptimize = async () => {
+    setRunning(true)
+    try { setResult(await electricityApi.optimize()) } finally { setRunning(false) }
+  }
+  const resetDomain = async (d: string) => {
+    await electricityApi.resetDomain(d)
+    refetch()
+  }
+  const chartData = result?.periods.map(p => ({
+    label: p.label,
+    优化前: p.baseline_total_mw, 优化后: p.optimized_total_mw, 电价: p.price,
+  })) ?? []
+  const m = result?.metrics
+
+  return (
+    <div className="el-tab">
+      <DataSourceStrip status={status} onReset={resetDomain} />
+      <Card>
+        <h3><Upload size={16} /> 导入企业真实数据（CSV）</h3>
+        <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 6px' }}>
+          按模板整理后上传，支持中文表头；数据仅保存在本机内存，重启清空、不外传。Excel 请“另存为 CSV UTF-8”。
+        </p>
+        {(['load_curve', 'price_curve', 'workload'] as const).map(d => (
+          <ImportRow key={d} domain={d} onUploaded={() => { refetch() }} />
+        ))}
+      </Card>
+
+      <WorkloadFlexCard data={workload} />
+
+      <Card>
+        <h3><Zap size={16} /> 日前 96 时段算电协同优化（第一版：规则贪心时移）
+          {result && <span style={{ marginLeft: 10 }}><ModeBadge mode={result.source} /></span>}
+        </h3>
+        <div style={{ marginBottom: 12 }}>
+          <button className="el-quick-btn" disabled={running} onClick={runOptimize}>
+            <Zap size={14} /> {running ? '优化计算中...' : '运行日前优化'}
+          </button>
+          <span style={{ marginLeft: 10, fontSize: 12, color: 'var(--muted)' }}>
+            把可错峰任务从高价/高碳时段搬到低价绿电时段，刚性负荷不动、总用电量不变
+          </span>
+        </div>
+        {m && (
+          <>
+            <div className="el-stat-grid">
+              <StatCard icon={CircleDollarSign} label="优化前日电费" value={`${fmt(m.baseline_cost_yuan, 0)} 元`} color="#94a3b8" />
+              <StatCard icon={CircleDollarSign} label="优化后日电费" value={`${fmt(m.optimized_cost_yuan, 0)} 元`} color="#00d4ff" />
+              <StatCard icon={TrendingDown} label="每日节省" value={`${fmt(m.savings_yuan, 0)} 元`}
+                sub={`降幅 ${m.savings_pct}%`} color="#22c55e" />
+              <StatCard icon={Battery} label="削峰" value={`${fmt(m.peak_shaving_mw, 2)} MW`}
+                sub={`${fmt(m.peak_before_mw, 1)}→${fmt(m.peak_after_mw, 1)} MW`} color="#f59e0b" />
+              <StatCard icon={Clock} label="时移电量" value={`${fmt(m.shifted_energy_mwh, 1)} MWh`} color="#8b5cf6" />
+              <StatCard icon={Leaf} label="绿电消纳" value={`${m.green_share_after_pct}%`}
+                sub={`优化前 ${m.green_share_before_pct}%`} color="#10b981" />
+            </div>
+            <ResponsiveContainer width="100%" height={320}>
+              <AreaChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+                <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} interval="preserveStartEnd" />
+                <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
+                <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" fontSize={12} />
+                <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+                <Legend />
+                <Area yAxisId="left" type="monotone" dataKey="优化前" stroke="#64748b" fill="#64748b30" strokeWidth={2} />
+                <Area yAxisId="left" type="monotone" dataKey="优化后" stroke="#00d4ff" fill="#00d4ff20" strokeWidth={2} />
+                <Line yAxisId="right" type="monotone" dataKey="电价" stroke="#f59e0b" strokeWidth={1.5} dot={false} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </>
+        )}
+      </Card>
+    </div>
+  )
+}
+
 /* ============================ Main Page ============================ */
 export function ElectricityPage() {
   const [tab, setTab] = useState<TabKey>('workbench')
+  const { data: dsStatus } = useQuery({
+    queryKey: ['el-datasources-header'], queryFn: electricityApi.dataSources,
+  })
   return (
     <main className="page electricity-page">
       <PageHeader
         eyebrow="电力交易"
         title="AI 数据中心电力交易决策"
         description="融合广东电力现货市场行情、负荷调度、绿电合规、需求响应与结算对账，为 100MW AI 数据中心提供全链路交易决策支持。"
-        actions={<span className="el-provenance">数据基准：2026年8月广东现货市场模拟</span>}
+        actions={
+          <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            {dsStatus && (
+              <span title="在「协同优化」页可上传企业真实 CSV 数据">
+                <ModeBadge mode={dsStatus.overall} />
+              </span>
+            )}
+            <span className="el-provenance">数据基准：2026年8月广东现货市场模拟</span>
+          </span>
+        }
       />
       <div className="el-tabs">
         {TABS.map(t => (
@@ -759,6 +999,7 @@ export function ElectricityPage() {
       {tab === 'market' && <MarketTab />}
       {tab === 'price' && <PriceTab />}
       {tab === 'load' && <LoadTab />}
+      {tab === 'coordination' && <CoordinationTab />}
       {tab === 'strategy' && <StrategyTab />}
       {tab === 'green' && <GreenTab />}
       {tab === 'dr' && <DRTab />}

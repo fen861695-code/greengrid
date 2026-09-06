@@ -8,6 +8,20 @@ async function get<T>(path: string): Promise<T> {
   return res.json()
 }
 
+async function post<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) throw new Error(`Electricity API error: ${res.status}`)
+  return res.json()
+}
+
+export function templateUrl(domain: string) {
+  return `${BASE}/import/template/${domain}`
+}
+
 export type MarketOverview = {
   overview: {
     date: string; province: string
@@ -80,6 +94,48 @@ export type WorkbenchData = {
   logs: Array<{ time: string; operator: string; action: string; detail: string; type: string }>
 }
 
+
+export type DataSourceStatus = {
+  overall: 'live' | 'simulated'
+  live_count: number
+  simulated_count: number
+  domains: Array<{
+    key: string; label: string; mode: 'live' | 'simulated'
+    rows: number; updated_at: string | null; source_file: string | null; note: string | null
+  }>
+  domain_specs: Array<{ key: string; label: string; description: string; required_columns: string[] }>
+}
+
+export type ImportOutcome = {
+  domain: string; accepted: number; skipped: number; ok: boolean
+  errors: string[]; warnings: string[]; mapped_columns: Record<string, string>
+  status: DataSourceStatus
+}
+
+export type OptimizeResult = {
+  source: 'live' | 'simulated'
+  period_count: number; period_minutes: number
+  metrics: {
+    baseline_cost_yuan: number; optimized_cost_yuan: number
+    savings_yuan: number; savings_pct: number
+    peak_before_mw: number; peak_after_mw: number; peak_shaving_mw: number
+    shifted_energy_mwh: number; green_share_before_pct: number; green_share_after_pct: number
+  }
+  periods: Array<{
+    period: number; label: string; price: number; green_ratio: number
+    rigid_mw: number; baseline_flex_mw: number; optimized_flex_mw: number
+    baseline_total_mw: number; optimized_total_mw: number
+  }>
+}
+
+export type WorkloadFlex = {
+  source: 'live' | 'simulated'
+  task_count: number; total_mw: number; flexible_mw: number; rigid_mw: number; flexible_pct: number
+  breakdown: Array<{ flex_class: string; label_zh: string; task_count: number; power_mw: number }>
+  per_task: Array<{ task_id: string; flex_class: string; label_zh: string; power_mw: number; reason: string }>
+  assumption: string
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -90,4 +146,15 @@ export const electricityApi = {
   demandResponse: () => get<DRData>('/demand-response'),
   settlement: () => get<SettlementData>('/settlement'),
   workbench: () => get<WorkbenchData>('/workbench'),
+  dataSources: () => get<DataSourceStatus>('/data-sources'),
+  resetDomain: (domain: string) => post<DataSourceStatus>(`/data-sources/reset/${domain}`),
+  optimize: () => post<OptimizeResult>('/coordination/optimize', {}),
+  workload: () => get<WorkloadFlex>('/coordination/workload'),
+  async importCsv(domain: string, file: File): Promise<ImportOutcome> {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await fetch(`${BASE}/import/${domain}`, { method: 'POST', body: form })
+    if (!res.ok) throw new Error(`Import API error: ${res.status}`)
+    return res.json()
+  },
 }

@@ -6,6 +6,7 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 
 ### Added
 
+- **Batch-1 compute-power coordination landing upgrade**: live/simulated data-source registry with global status badge, zero-dependency CSV importer (Chinese/English headers) for load/price/workload domains, standard CSV data templates for enterprise handover, workload flexibility classification (rigid / short-deferrable / long-continuous / long-interruptible), explainable day-ahead greedy scheduler (green-aware, no-new-peak guarantee, energy conservation), and a "协同优化" tab with before/after comparison chart.
 - Architecture, security, provenance, and rollback baseline.
 - Responsive user workspace, preview comparison, batch upload, orders, GreenBill, and Token Passport.
 - Ollama HTTP adapter, fixed-query NVIDIA telemetry capture, compressed artifacts, and persistent leased worker.
