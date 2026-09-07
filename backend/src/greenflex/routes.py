@@ -22,6 +22,7 @@ from greenflex import (
     microgrid_balance,
     public_data,
     safety_boundary,
+    settlement_review,
     storage_strategy,
 )
 from greenflex.ai_act_compliance import (
@@ -1118,6 +1119,67 @@ async def dr_run(req: _DrRunRequest) -> dict[str, Any]:
         raise DomainError("bad_dr_params", str(exc), 422) from exc
     case["baseline_lineage"] = lineage
     return case
+
+
+class _SettlementLine(BaseModel):
+    category: str
+    item: str
+    system_estimate_yuan: float | None = None
+    bill_amount_yuan: float | None = None
+    note: str | None = None
+
+
+class _SettlementOptimization(BaseModel):
+    planned_savings_yuan: float | None = None
+    realized_savings_yuan: float | None = None
+    planned_energy_mwh: float | None = None
+    actual_energy_mwh: float | None = None
+
+
+class _SettlementDr(BaseModel):
+    expected_reward_yuan: float | None = None
+    bill_reward_yuan: float | None = None
+
+
+class _SettlementReviewRequest(BaseModel):
+    period: str | None = None
+    tolerance_pct: float = 3.0
+    statement: list[_SettlementLine]
+    optimization: _SettlementOptimization | None = None
+    dr: _SettlementDr | None = None
+
+
+@router.get("/electricity/settlement/template")
+async def settlement_template() -> dict[str, Any]:
+    """企业月度电费结算单填报模板（科目+CSV）。"""
+    return settlement_review.template_payload()
+
+
+@router.post("/electricity/settlement/review")
+async def settlement_review_run(req: _SettlementReviewRequest) -> dict[str, Any]:
+    """把企业账单逐科目与系统事前账对账，并复盘优化兑现与 DR 到账。"""
+    try:
+        return settlement_review.build_review(
+            [line.model_dump() for line in req.statement],
+            optimization=req.optimization.model_dump() if req.optimization else None,
+            dr=req.dr.model_dump() if req.dr else None,
+            period=req.period,
+            tolerance_pct=req.tolerance_pct,
+            lineage="enterprise",
+        )
+    except settlement_review.SettlementReviewError as exc:
+        raise DomainError("bad_settlement_input", str(exc), 422) from exc
+    except ValueError as exc:
+        raise DomainError("bad_settlement_input", str(exc), 422) from exc
+
+
+@router.post("/electricity/settlement/demo")
+async def settlement_demo() -> dict[str, Any]:
+    """用公开数据模拟一整月复盘，演示流程（结果标注 simulated_demo，非真实账单）。"""
+    try:
+        return settlement_review.demo_review()
+    except public_data.PublicDataMissingError as exc:
+        raise DomainError("public_data_missing", str(exc), 404) from exc
 
 
 def _route_question(question: str) -> str:

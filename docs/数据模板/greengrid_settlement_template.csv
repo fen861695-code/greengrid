@@ -1,0 +1,12 @@
+category,category_zh,item,system_estimate_yuan,bill_amount_yuan,note
+energy_charge,电量电费（尖/峰/平/谷分时）,尖峰电量电费,,,
+energy_charge,电量电费（尖/峰/平/谷分时）,高峰电量电费,,,
+energy_charge,电量电费（尖/峰/平/谷分时）,平段电量电费,,,
+energy_charge,电量电费（尖/峰/平/谷分时）,低谷电量电费,,,
+demand_charge,基本电费（按变压器容量或最大需量）,基本电费,,,
+power_factor_charge,功率因数调整电费（力调电费，可正可负）,力调电费（奖励为负、惩罚为正）,,,
+green_trade,绿电/绿证交易,绿电交易电费,,,
+green_trade,绿电/绿证交易,绿证费用,,,
+dr_compensation,需求响应补偿,需求响应补偿,,,
+surcharge,政府基金及附加,政府基金及附加,,,
+other,其他,其他,,,

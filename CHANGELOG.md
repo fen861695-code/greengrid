@@ -4,6 +4,12 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 
 ## [Unreleased]
 
+### 第二批第 8 项：真实结算复盘（2026-09-08）
+- 新增 `settlement_review.py`：账单逐科目对账（容差分级/净差口径/漏项与待账单识别）、优化兑现率+总电量守恒校验、DR 到账核对；demo 用公开数据演练并标注 simulated_demo。
+- 新增端点 GET /electricity/settlement/template、POST /settlement/review、POST /settlement/demo。
+- 结算对账页新增"真实结算复盘"卡（模板下载、CSV 粘贴复盘、模拟演练、对账表与兑现率）。
+- 新增 docs/数据模板/greengrid_settlement_template.csv 与填表说明第 4 节；新增 tests/test_batch2_settlement.py 15 例；后端 549 passed、覆盖率 84.46%。
+
 ### 第二批第 7 项：VPP/需求响应全链工作台（2026-09-08）
 - 新增 `dr_workflow.py`：邀约→评估→申报→执行→核证→结算六环状态门闭环；复用 capability_profile 与 safety_boundary；无企业实测曲线停在 awaiting_meter_data 不编金额；执行率门槛结算、偏差仅预警。
 - 新增端点 GET /electricity/dr/stages、POST /electricity/dr/run（基线取事件日前 N 日同时段均值，可直传实测）。

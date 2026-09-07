@@ -451,6 +451,32 @@ export type DrCase = {
   policy_refs: string[]
 }
 
+export type SettlementLine = {
+  category: string; category_zh: string; item: string
+  system_estimate_yuan: number | null; bill_amount_yuan: number | null
+  diff_yuan: number | null; diff_pct: number | null; status: string; note: string
+}
+export type SettlementReview = {
+  period: string | null; lineage: string; verdict: string; verdict_zh: string
+  statement: {
+    lines: SettlementLine[]
+    totals: { system_estimate_yuan: number; bill_amount_yuan: number; common_diff_yuan: number; line_count: number }
+    counts: Record<string, number>; tolerance_pct: number
+  }
+  optimization_review: null | {
+    status: string; planned_savings_yuan?: number; realized_savings_yuan?: number
+    realization_pct?: number; note: string
+    energy_check: null | { planned_mwh: number; actual_mwh: number; diff_pct: number; conserved: boolean }
+  }
+  dr_review: null | { status: string; expected_yuan?: number; bill_yuan?: number; diff_yuan?: number; note: string }
+  data_note: string
+}
+export type SettlementTemplate = {
+  headers: string[]; categories: { key: string; name_zh: string }[]
+  template_items: { category: string; category_zh: string; item: string }[]
+  template_csv: string; instructions: string[]
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -509,6 +535,9 @@ export const electricityApi = {
   sglsBalance: (body: Record<string, unknown>) => post<SglsResult>('/sgls/balance', body),
   drStages: () => get<{ stages: { key: string; name: string; desc: string }[] }>('/dr/stages'),
   drRun: (body: Record<string, unknown>) => post<DrCase>('/dr/run', body),
+  settlementTemplate: () => get<SettlementTemplate>('/settlement/template'),
+  settlementReview: (body: Record<string, unknown>) => post<SettlementReview>('/settlement/review', body),
+  settlementDemo: () => post<SettlementReview>('/settlement/demo', {}),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

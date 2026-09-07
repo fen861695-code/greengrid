@@ -3,7 +3,7 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Battery, Bolt, CalendarClock,
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
-  BatteryCharging, Network, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp, Workflow,
+  BatteryCharging, BookOpenCheck, FileDown, Network, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp, Workflow,
   Upload, Zap,
 } from 'lucide-react'
 import {
@@ -17,7 +17,7 @@ import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
   type CapabilityProfile, type JointForecast, type OptimizeResult, type SafetyReview,
-  type DrCase, type SafetyRules, type SglsResult, type StoragePlan, type WorkloadFlex,
+  type DrCase, type SafetyRules, type SglsResult, type SettlementReview, type StoragePlan, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -516,6 +516,148 @@ function DRTab() {
 }
 
 /* ============================ Settlement ============================ */
+const LINE_STATUS_ZH: Record<string, { zh: string; color: string }> = {
+  matched: { zh: '✓ 对上', color: '#15803d' },
+  watch: { zh: '留意', color: '#b45309' },
+  mismatch: { zh: '差异大', color: '#b91c1c' },
+  awaiting_bill: { zh: '待账单', color: '#b45309' },
+  unestimated: { zh: '系统漏估', color: '#b45309' },
+  empty: { zh: '未发生', color: '#6b7280' },
+}
+
+function SettlementReviewCard() {
+  const [csv, setCsv] = useState('')
+  const [res, setRes] = useState<SettlementReview | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const run = async (fn: () => Promise<SettlementReview>) => {
+    setBusy(true); setErr(null)
+    try { setRes(await fn()) } catch (e) { setErr(String(e)) } finally { setBusy(false) }
+  }
+  const downloadTemplate = async () => {
+    const t = await electricityApi.settlementTemplate()
+    const blob = new Blob(['\ufeff' + t.template_csv], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'greengrid_settlement_template.csv'
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  const reviewCsv = () => {
+    const lines = csv.trim().split(/\r?\n/)
+    const body = lines.slice(1).map(line => {
+      const p = line.split(',')
+      const num = (x?: string) => (x && x.trim() ? Number(x.trim()) : null)
+      return {
+        category: (p[0] ?? '').trim(), item: (p[2] ?? '').trim(),
+        system_estimate_yuan: num(p[3]), bill_amount_yuan: num(p[4]),
+      }
+    }).filter(r => r.category || r.item)
+    if (!body.length) { setErr('没解析到科目行：请粘贴含表头 category,item,... 的CSV文本'); return }
+    run(() => electricityApi.settlementReview({ statement: body }))
+  }
+  const money = (v: number | null | undefined) => v == null ? '—' : v.toLocaleString('zh-CN', { maximumFractionDigits: 0 })
+  const verdictColor = res?.verdict === 'fully_reconciled' ? '#15803d'
+    : res?.verdict === 'mismatch_found' ? '#b91c1c' : '#b45309'
+  const opt = res?.optimization_review
+  const drv = res?.dr_review
+
+  return (
+    <Card>
+      <h3><BookOpenCheck size={16} /> 真实结算复盘 · 系统事前账 vs 企业电费结算单（缺账单不编金额）
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+          逐科目对账 + 优化兑现率 + DR到账核对
+        </span>
+      </h3>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+        <button className="el-quick-btn" onClick={downloadTemplate}><FileDown size={14} /> 下载账单模板CSV</button>
+        <button className="el-quick-btn" disabled={busy} onClick={() => run(electricityApi.settlementDemo)}>
+          <BookOpenCheck size={14} /> {busy ? '复盘中...' : '用公开数据模拟演练'}
+        </button>
+      </div>
+      <textarea value={csv} onChange={e => setCsv(e.target.value)} rows={4}
+        placeholder="把企业按模板填好的CSV整段粘贴到这里（含表头），再点下方按钮按真实账单复盘"
+        style={{ width: '100%', fontFamily: 'monospace', fontSize: 12, padding: 8, boxSizing: 'border-box' }} />
+      <div style={{ marginTop: 6 }}>
+        <button className="el-quick-btn" disabled={busy || !csv.trim()} onClick={reviewCsv}>
+          <Receipt size={14} /> 按粘贴的企业账单复盘
+        </button>
+      </div>
+      {err && <div style={{ color: '#b91c1c', fontSize: 12, marginTop: 8 }}>{err}</div>}
+
+      {res && (
+        <>
+          <div style={{ padding: '8px 12px', borderRadius: 10, margin: '10px 0', fontSize: 13,
+            background: 'rgba(0,0,0,.03)', borderLeft: `4px solid ${verdictColor}` }}>
+            <b style={{ color: verdictColor }}>复盘结论：{res.verdict_zh}</b>
+            <span style={{ marginLeft: 8, fontSize: 12 }}>{res.period ?? ''}</span>
+            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+              {res.lineage === 'simulated_demo' ? '◐ ' : '● '}{res.data_note}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+            {[['系统预估合计(元)', res.statement.totals.system_estimate_yuan],
+              ['账单实收合计(元)', res.statement.totals.bill_amount_yuan],
+              ['共同科目净差(元)', res.statement.totals.common_diff_yuan]].map(([l, v]) => (
+              <div key={l as string} style={{ minWidth: 150, padding: '8px 10px', borderRadius: 10,
+                background: 'rgba(0,0,0,.03)', border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</div>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>{money(v as number)}</div>
+              </div>
+            ))}
+          </div>
+
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+            <thead>
+              <tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+                <th style={{ padding: 4 }}>科目</th><th style={{ padding: 4 }}>系统预估</th>
+                <th style={{ padding: 4 }}>账单实收</th><th style={{ padding: 4 }}>差额</th>
+                <th style={{ padding: 4 }}>差%</th><th style={{ padding: 4 }}>状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              {res.statement.lines.map((l, i) => (
+                <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
+                  <td style={{ padding: 4 }}>{l.category_zh} · {l.item}</td>
+                  <td style={{ padding: 4 }}>{money(l.system_estimate_yuan)}</td>
+                  <td style={{ padding: 4 }}>{money(l.bill_amount_yuan)}</td>
+                  <td style={{ padding: 4 }}>{money(l.diff_yuan)}</td>
+                  <td style={{ padding: 4 }}>{l.diff_pct == null ? '—' : `${l.diff_pct}%`}</td>
+                  <td style={{ padding: 4, color: LINE_STATUS_ZH[l.status]?.color, fontWeight: 600 }}>
+                    {LINE_STATUS_ZH[l.status]?.zh ?? l.status}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {opt && (
+            <div style={{ marginTop: 8, fontSize: 12.5, padding: 8, borderRadius: 8, background: 'rgba(0,0,0,.025)' }}>
+              <b>优化兑现：</b>
+              {opt.status === 'awaiting_meter' ? opt.note :
+                <>事前预计省 {money(opt.planned_savings_yuan)} 元，计量重算实际省 {money(opt.realized_savings_yuan)} 元，
+                  兑现率 <b style={{ color: opt.status === 'realized' ? '#15803d' : '#b45309' }}>{opt.realization_pct}%</b>
+                  {opt.energy_check && `；总电量偏差 ${opt.energy_check.diff_pct}%（${opt.energy_check.conserved ? '守恒✓' : '异常，需排查'}）`}
+                  <span style={{ color: 'var(--muted)' }}>（{opt.note}）</span></>}
+            </div>
+          )}
+          {drv && (
+            <div style={{ marginTop: 6, fontSize: 12.5, padding: 8, borderRadius: 8, background: 'rgba(0,0,0,.025)' }}>
+              <b>DR补偿到账：</b>
+              {drv.status === 'awaiting_bill' ? drv.note :
+                <>核证应得 {money(drv.expected_yuan)} 元，账单到账 {money(drv.bill_yuan)} 元，
+                  差 {money(drv.diff_yuan)} 元 · <b>{drv.status === 'matched' ? '一致✓' : '需核查'}</b>
+                  <span style={{ color: 'var(--muted)' }}>（{drv.note}）</span></>}
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  )
+}
+
 function SettlementTab() {
   const { data, isLoading } = useQuery({ queryKey: ['el-settlement'], queryFn: electricityApi.settlement })
   if (isLoading || !data) return <Loading />
@@ -525,6 +667,7 @@ function SettlementTab() {
   }))
   return (
     <div className="el-tab">
+      <SettlementReviewCard />
       <div className="el-stat-grid">
         <StatCard icon={CircleDollarSign} label="月度总电费" value={`¥${fmtWan(s.total_cost)}`} sub={`${fmt(s.total_volume / 10000, 0)}万kWh`} color="#00d4ff" />
         <StatCard icon={Gauge} label="度电成本" value={`${s.cost_per_kwh} 元`} sub={`较上月 ${s.change}%`} color="#10b981" />
