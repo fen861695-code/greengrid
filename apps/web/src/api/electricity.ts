@@ -310,6 +310,70 @@ export interface SafetyRules {
   policy_refs: string[]
 }
 
+export type StoragePlan = {
+  points: number
+  labels: string[]
+  price_yuan_kwh: number[]
+  tou_levels: string[] | null
+  load_mw: number[]
+  charge_mw: number[]
+  discharge_mw: number[]
+  soc_pct: number[]
+  grid_load_mw: number[]
+  config: {
+    power_mw: number
+    capacity_mwh: number
+    soc_init_pct: number
+    rte: number
+    soc_band_used_pct: number[]
+    demand_cap_mw: number | null
+    demand_charge_yuan_per_kw_month: number | null
+  }
+  economics: {
+    baseline_energy_cost_yuan: number
+    storage_energy_cost_yuan: number
+    arbitrage_saving_yuan_day: number
+    baseline_peak_mw: number
+    storage_peak_mw: number
+    peak_drop_mw: number
+    demand_charge_saving_yuan_month: number | null
+    demand_charge_saving_yuan_day: number | null
+    mean_price_yuan_kwh: number
+  }
+  throughput: {
+    charge_mwh: number
+    discharge_mwh: number
+    equivalent_cycles_day: number
+    realized_rte: number | null
+    closed_cycle_balanced: boolean
+    initial_storage_draw_mwh: number
+    init_soc_pct: number
+    final_soc_pct: number
+  }
+  charge_slots: string[]
+  discharge_slots: string[]
+  safety_self_check: Record<string, number | boolean>
+  policy_refs: string[]
+  assumptions: string
+  data_lineage: string
+  load_lineage?: string
+}
+
+export type StorageDefaults = {
+  soc_hard_band_pct: number[]
+  soc_economic_band_pct: number[]
+  default_rte: number
+  power_mw: number
+  capacity_mwh: number
+  soc_init_pct: number
+  use_economic_band: boolean
+  demand_cap_mw: number | null
+  demand_charge_yuan_per_kw_month: number | null
+  tou_charge_levels: string[]
+  tou_discharge_levels: string[]
+  note: string
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -363,6 +427,8 @@ export const electricityApi = {
   }),
   safetyRules: () => get<SafetyRules>('/safety/rules'),
   safetyReview: (plan: Record<string, unknown>) => post<SafetyReview>('/safety/review', plan),
+  storageDefaults: () => get<StorageDefaults>('/storage/defaults'),
+  storagePlan: (body: Record<string, unknown>) => post<StoragePlan>('/storage/plan', body),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

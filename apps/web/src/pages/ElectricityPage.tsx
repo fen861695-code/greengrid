@@ -3,7 +3,7 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Battery, Bolt, CalendarClock,
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
-  Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp,
+  BatteryCharging, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp,
   Upload, Zap,
 } from 'lucide-react'
 import {
@@ -17,7 +17,7 @@ import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
   type CapabilityProfile, type JointForecast, type OptimizeResult, type SafetyReview,
-  type SafetyRules, type WorkloadFlex,
+  type SafetyRules, type StoragePlan, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -1550,6 +1550,161 @@ function SafetyCard() {
   )
 }
 
+function StorageCard() {
+  const [source, setSource] = useState('google')
+  const [dayIndex, setDayIndex] = useState(200)
+  const [clusterMw, setClusterMw] = useState(100)
+  const [powerMw, setPowerMw] = useState(10)
+  const [capMwh, setCapMwh] = useState(40)
+  const [socInit, setSocInit] = useState(50)
+  const [rte, setRte] = useState(0.88)
+  const [capDemand, setCapDemand] = useState(75)
+  const [demandPrice, setDemandPrice] = useState(38)
+  const [plan, setPlan] = useState<StoragePlan | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const run = async () => {
+    setLoading(true); setErr(null)
+    try {
+      const body: Record<string, unknown> = {
+        workload_source: source, day_index: dayIndex, cluster_it_mw: clusterMw,
+        power_mw: powerMw, capacity_mwh: capMwh, soc_init_pct: socInit, rte, month: 4,
+      }
+      if (capDemand > 0) body.demand_cap_mw = capDemand
+      if (demandPrice > 0) body.demand_charge_yuan_per_kw_month = demandPrice
+      setPlan(await electricityApi.storagePlan(body))
+    } catch (e) { setErr(String(e)) } finally { setLoading(false) }
+  }
+
+  const num = (label: string, value: number, set: (v: number) => void, step = 1) => (
+    <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {label}
+      <input type="number" step={step} value={value}
+        onChange={e => set(Number(e.target.value))} style={{ width: 88, padding: '4px 6px' }} />
+    </label>
+  )
+  const yuan = (v: number) => v.toLocaleString('zh-CN', { maximumFractionDigits: 0 })
+  const chartData = plan
+    ? plan.labels.map((t, i) => ({
+        t, load: plan.load_mw[i], grid: plan.grid_load_mw[i], soc: plan.soc_pct[i],
+        ch: plan.charge_mw[i], dis: plan.discharge_mw[i],
+      }))
+    : []
+  const sc = plan?.safety_self_check
+  const safeKeys = ['soc_within_hard_band', 'soc_within_economic_band', 'power_within_pcs', 'no_backfeed']
+  const allSafe = sc ? safeKeys.every(k => sc[k] === true) : false
+
+  return (
+    <Card>
+      <h3><BatteryCharging size={16} /> 储能充放策略 · 低谷充电、高峰放电，一边赚峰谷价差一边削峰
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+          价格用蒙西真实峰谷表，SOC 红线与安全门同源；需量保障优先于套利
+        </span>
+      </h3>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          负荷轨迹
+          <select value={source} onChange={e => setSource(e.target.value)} style={{ width: 150, padding: '4px 6px' }}>
+            <option value="google">Google集群轨迹</option>
+            <option value="alibaba_1">阿里集群轨迹1</option>
+            <option value="alibaba_2">阿里集群轨迹2</option>
+          </select>
+        </label>
+        {num('第几天', dayIndex, setDayIndex)}
+        {num('满载MW', clusterMw, setClusterMw)}
+        {num('PCS功率MW', powerMw, setPowerMw)}
+        {num('容量MWh', capMwh, setCapMwh)}
+        {num('初始SOC%', socInit, setSocInit)}
+        {num('综合效率', rte, setRte, 0.01)}
+        {num('需量上限MW(0=不管)', capDemand, setCapDemand)}
+        {num('需量电价元/kW·月', demandPrice, setDemandPrice)}
+        <button className="el-quick-btn" disabled={loading} onClick={run}>
+          <BatteryCharging size={14} /> {loading ? '计算中...' : '生成充放计划'}
+        </button>
+      </div>
+      <p style={{ fontSize: 11, color: 'var(--muted)', margin: '0 0 8px' }}>
+        生活类比：储能像个“大容量充电宝”——电价便宜的深夜/中午充满，贵的早晚高峰放出来自用，
+        少买贵电；同时在负荷冲顶时放电把最大功率压下来，降低两部制电价里的基本电费。
+      </p>
+      {err && <div style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{err}</div>}
+
+      {plan && (
+        <>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+            {[
+              ['日峰谷套利(元)', yuan(plan.economics.arbitrage_saving_yuan_day), '#15803d'],
+              ['峰值MW', `${plan.economics.baseline_peak_mw}→${plan.economics.storage_peak_mw}`, '#075985'],
+              ['削峰MW', plan.economics.peak_drop_mw.toFixed(2), '#075985'],
+              ['月基本电费省(元)',
+                plan.economics.demand_charge_saving_yuan_month == null
+                  ? '需填需量电价' : yuan(plan.economics.demand_charge_saving_yuan_month), '#15803d'],
+              ['等效循环/日', plan.throughput.equivalent_cycles_day.toFixed(2), '#6b21a8'],
+              ['初/末SOC%', `${plan.throughput.init_soc_pct}→${plan.throughput.final_soc_pct}`, '#6b21a8'],
+            ].map(([label, val, color]) => (
+              <div key={label} style={{
+                minWidth: 120, padding: '8px 10px', borderRadius: 10,
+                background: 'rgba(0,0,0,.03)', border: '1px solid var(--border)',
+              }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{label}</div>
+                <div style={{ fontSize: 17, fontWeight: 600, color }}>{val}</div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ fontSize: 12, marginBottom: 4, fontWeight: 600 }}>负荷 vs 储能后上网负荷（右轴为 SOC%）</div>
+          <ResponsiveContainer width="100%" height={230}>
+            <AreaChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,.08)" />
+              <XAxis dataKey="t" interval={2} fontSize={10} />
+              <YAxis fontSize={10} />
+              <YAxis yAxisId="soc" orientation="right" domain={[0, 100]} fontSize={10} unit="%" />
+              <Tooltip />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Area yAxisId="" type="monotone" dataKey="load" name="原始负荷MW" stroke="#9ca3af"
+                fill="rgba(156,163,175,.18)" strokeWidth={1.5} />
+              <Area yAxisId="" type="monotone" dataKey="grid" name="储能后上网MW" stroke="#0ea5e9"
+                fill="rgba(14,165,233,.16)" strokeWidth={2} />
+              <Line yAxisId="soc" type="monotone" dataKey="soc" name="SOC%" stroke="#8b5cf6"
+                strokeWidth={1.6} dot={false} />
+            </AreaChart>
+          </ResponsiveContainer>
+
+          <div style={{ fontSize: 12, margin: '8px 0 4px', fontWeight: 600 }}>逐时充电（绿）/ 放电（橙）功率 MW</div>
+          <ResponsiveContainer width="100%" height={180}>
+            <BarChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,.08)" />
+              <XAxis dataKey="t" interval={2} fontSize={10} />
+              <YAxis fontSize={10} />
+              <Tooltip />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="ch" name="充电MW" fill="#22c55e" />
+              <Bar dataKey="dis" name="放电MW" fill="#f59e0b" />
+            </BarChart>
+          </ResponsiveContainer>
+
+          <div style={{
+            fontSize: 12, padding: '8px 10px', borderRadius: 8, marginTop: 8,
+            background: allSafe ? 'rgba(34,197,94,.10)' : 'rgba(234,102,104,.10)',
+            color: allSafe ? '#15803d' : '#b91c1c', fontWeight: 600,
+          }}>
+            安全自检：{allSafe ? '全部满足（SOC在带内、功率不超PCS、不向公网反送）' : '存在越限，请检查参数'}
+            <span style={{ fontWeight: 400, marginLeft: 8 }}>
+              充 {plan.throughput.charge_mwh}MWh / 放 {plan.throughput.discharge_mwh}MWh，
+              {plan.throughput.closed_cycle_balanced ? '日末日初SOC平衡' : `动用初始储能${plan.throughput.initial_storage_draw_mwh}MWh（多日运行需夜间补回）`}
+            </span>
+          </div>
+          <p style={{ fontSize: 11, color: 'var(--muted)', margin: '8px 0 0' }}>
+            {plan.assumptions}
+            <br />数据口径：{plan.load_lineage ?? plan.data_lineage}
+            <br />依据：{plan.policy_refs.join('；')}
+          </p>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function CoordinationTab() {
   const { data: status, refetch } = useQuery({
     queryKey: ['el-datasources'], queryFn: electricityApi.dataSources,
@@ -1591,6 +1746,7 @@ function CoordinationTab() {
       }} />
       <CapabilityCard />
       <SafetyCard />
+      <StorageCard />
       <Card>
         <h3><Upload size={16} /> 导入企业真实数据（CSV，可选）</h3>
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 6px' }}>

@@ -4,6 +4,16 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 
 ## [Unreleased]
 
+### 第二批第 5 项：储能充放策略（2026-09-07）
+- 新增 `storage_strategy.py`：峰谷套利 + 需量管理，时序物理仿真，SOC 红线复用 safety_boundary；需量保障优先、充电不抬峰、PCC 防逆流；收益分电量/基本电费两笔，不填需量电价不编钱。
+- 新增端点 `GET /electricity/storage/defaults`、`POST /electricity/storage/plan`（支持直接传负荷或公开轨迹回放）。
+- 前端协同优化页新增"储能充放策略"卡（参数、6 徽标、双轴负荷/SOC 图、充放柱图、安全自检与溯源）。
+- 新增 tests/test_batch2_storage.py 16 例；后端 507 passed、覆盖率 83.99%；前端 tsc/vitest(10)/build 全绿。
+
+### 公开数据集补充（2026-09-07，commit 9279c85）
+- 新增国内电力碳因子 40 条（生态环境部/国家统计局 公告2024年第33号：全国3口径+7区域+30省），供第 9 项多租户碳账单。
+- 新增乌兰察布 2023/2024、和林格尔 2025 逐时气象（Open-Meteo，零缺失），archive_timeseries 支持 site/year，默认向后兼容；新增 6 例加载器测试。
+
 ### Added
 - **Batch-2 item 4 (safety-boundary gate)**: `safety_boundary.py` reviews any coordination/storage/DR plan against 18 citable red lines before execution — cooling envelope (GB 50174 / ASHRAE A1, drift duration, set-point step, anti-condensation), storage SOC hard/economic bands + PCS rating + anti-backfeed (DB65/T 4686), green-direct no-backfeed and 60% self-consumption (NDRC 650), capacity/security-load ceiling, task SLA conservation & deadlines, GB/T 44260 DR deviation/duration; returns pass/warn/block plus a structured Feishu approval hook (urgent approval vs notify). 2 endpoints, a coordination-tab safety card with dangerous/safe presets and the full rule book, 31 new backend tests.
 - **Batch-2 item 3 (adjustable-capability profile / DR-VPP access self-check)**: `capability_profile.py` builds a data-center adjustable-resource profile grounded in T/CES load census guide, GB/T 44260-2024 and the Mengxi demand-response rule (compute time-shift measured from the real task portfolio, cooling/storage as explicit assumptions, UPS excluded as safety floor), T1-T6 response classes, Mengxi/national access-threshold checklist with cited document numbers, day-ahead bid suggestion with the real D-1 invitation timeline and baseline verification method, SLA safeguards; 2 API endpoints and a coordination-tab profile card; 19 new backend tests.

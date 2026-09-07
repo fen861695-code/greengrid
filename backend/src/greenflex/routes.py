@@ -20,6 +20,7 @@ from greenflex import (
     forecasting,
     public_data,
     safety_boundary,
+    storage_strategy,
 )
 from greenflex.ai_act_compliance import (
     GreenFlexComplianceInfo,
@@ -888,6 +889,66 @@ async def safety_review(req: _SafetyReviewRequest) -> dict[str, Any]:
         return safety_boundary.review_plan(plan)
     except (ValueError, TypeError) as exc:
         raise DomainError("bad_safety_plan", str(exc), 422) from exc
+
+
+class _StoragePlanRequest(BaseModel):
+    load_mw: list[float] | None = None
+    workload_source: str | None = None
+    day_index: int = 200
+    cluster_it_mw: float = 100.0
+    price_yuan_kwh: list[float] | None = None
+    tou_levels: list[str] | None = None
+    month: int = 4
+    power_mw: float = 10.0
+    capacity_mwh: float = 40.0
+    soc_init_pct: float = 50.0
+    rte: float = storage_strategy.DEFAULT_RTE
+    use_economic_band: bool = True
+    demand_cap_mw: float | None = None
+    demand_charge_yuan_per_kw_month: float | None = None
+
+
+@router.get("/electricity/storage/defaults")
+async def storage_defaults() -> dict[str, Any]:
+    """储能策略默认参数与口径（SOC 带与安全门同源）。"""
+    return storage_strategy.default_params()
+
+
+@router.post("/electricity/storage/plan")
+async def storage_plan(req: _StoragePlanRequest) -> dict[str, Any]:
+    """峰谷套利+需量管理：负荷可直接传入，或指定公开轨迹来源/天号现取。"""
+    if req.load_mw is not None:
+        load = [float(x) for x in req.load_mw]
+        lineage = "负荷：调用方传入"
+    elif req.workload_source is not None:
+        try:
+            day = public_data.workload_day(req.workload_source, req.day_index, req.cluster_it_mw)
+        except public_data.PublicDataMissingError as exc:
+            raise DomainError("public_data_missing", str(exc), 404) from exc
+        except (KeyError, ValueError) as exc:
+            raise DomainError("bad_storage_params", str(exc), 422) from exc
+        load = list(day["total_mw"])
+        lineage = f"负荷：公开轨迹 {day['source_label']} 第{req.day_index}天（算法验证用）"
+    else:
+        raise DomainError("bad_storage_params", "必须提供 load_mw 或 workload_source", 422)
+    try:
+        plan = storage_strategy.build_storage_plan(
+            load,
+            price_yuan_kwh=req.price_yuan_kwh,
+            tou_levels=req.tou_levels,
+            month=req.month,
+            power_mw=req.power_mw,
+            capacity_mwh=req.capacity_mwh,
+            soc_init_pct=req.soc_init_pct,
+            rte=req.rte,
+            use_economic_band=req.use_economic_band,
+            demand_cap_mw=req.demand_cap_mw,
+            demand_charge_yuan_per_kw_month=req.demand_charge_yuan_per_kw_month,
+        )
+    except storage_strategy.StoragePlanError as exc:
+        raise DomainError("bad_storage_params", str(exc), 422) from exc
+    plan["load_lineage"] = lineage
+    return plan
 
 
 def _route_question(question: str) -> str:
