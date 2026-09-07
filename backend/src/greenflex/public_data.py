@@ -81,6 +81,44 @@ def manifest() -> dict[str, Any]:
     }
 
 
+def archive_timeseries() -> tuple[list[str], list[float], list[float]]:
+    """全量历史气象序列：(time, GHI W/m2, 100m 风速 m/s)，供预测模块回测。"""
+    hourly = _load_json(_WEATHER_ARCHIVE)["hourly"]
+    return (
+        list(hourly["time"]),
+        [float(x) for x in hourly["shortwave_radiation"]],
+        [float(x) for x in hourly["wind_speed_100m"]],
+    )
+
+
+def forecast_timeseries() -> tuple[list[str], list[float], list[float]]:
+    """14 天数值天气预报序列（NWP）：(time, GHI, 100m 风速)。"""
+    hourly = _load_json(_WEATHER_FORECAST)["hourly"]
+    return (
+        list(hourly["time"]),
+        [float(x) for x in hourly["shortwave_radiation"]],
+        [float(x) for x in hourly["wind_speed_100m"]],
+    )
+
+
+def renewable_outputs(
+    ghi: list[float], wind_speed: list[float], pv_mw: float, wind_mw: float
+) -> tuple[list[float], list[float]]:
+    """物理转换：辐照/风速序列 -> (光伏出力 MW 列表, 风电出力 MW 列表)。"""
+    pv_out, wind_out = [], []
+    for g, ws in zip(ghi, wind_speed, strict=True):
+        pv_unit = min(max((g / 1000.0) * _PV_DERATE, 0.0), 1.0)
+        if ws < _WIND_CUT_IN or ws >= _WIND_CUT_OUT:
+            w_unit = 0.0
+        elif ws >= _WIND_RATED:
+            w_unit = 1.0
+        else:
+            w_unit = min(max(((ws - _WIND_CUT_IN) / (_WIND_RATED - _WIND_CUT_IN)) ** 3, 0.0), 1.0)
+        pv_out.append(pv_mw * pv_unit)
+        wind_out.append(wind_mw * w_unit)
+    return pv_out, wind_out
+
+
 def green_curve(
     date: str,
     pv_mw: float = 60.0,

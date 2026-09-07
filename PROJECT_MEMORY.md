@@ -45,6 +45,7 @@
 | `data_sources.py` | **第一批**：三数据域（负荷/电价/任务）live/simulated 状态注册表，进程内单例 registry，导入数据只存内存 |
 | `domestic_tariff.py` | **第二批1**：蒙西工商业峰谷电价规则引擎（7电压等级/大小风季/尖峰深谷/24·96点，4月官方表交叉校验） |
 | `public_data.py` | **第二批1**：本地公开数据加载器（乌兰察布气象→绿电曲线、阿里/Google轨迹回放、德国电价验证用），运行时不联网 |
+| `forecasting.py` | **第二批2**：日前24h负荷/绿电预测；6基线walk-forward回测自动选模、P10/P90经验区间、历史日统计回测/未来日NWP物理转换、joint联合预测；准确率必须来自真实回测 |
 | `data_import.py` | **第一批**：零依赖 CSV 导入器，中英文表头别名、坏行跳过、模板常量 TEMPLATES |
 | `workload_model.py` | **第一批**：任务四分类（刚性/短时可推迟/长时连续/长时可中断）+ 柔性画像汇总 |
 | `scheduler.py` | **第一批**：日前优化 v1，可解释贪心时移（绿电加权打分、不超原峰、柔性电量守恒），导入数据优先否则内置样例 |；**第二批1** run_day_ahead 增 green_override 外部绿电曲线入参
@@ -83,6 +84,7 @@ npm run build                 # tsc -b && vite build，产物 dist 由后端托�
 - coverage 门禁已绿（81.82% ≥ fail_under=80，2026-09-05）：外部适配层 carbon_providers/carbon_intensity_service/cloud_provider/seed 从**离线门禁分母 omit**（需真实网络/云 Key，属真实环境集成测试），并为 task_classifier/simulated_provider/runtime_settings/gpu_calibrator/energy_estimator/concierge memory/hybrid 补 100 个单元测试；v2 模块覆盖率 ai_act 99%、rl_router 94%、c2pa 91%
 - **第一批算电协同改造完成（2026-09-06）**：新增 data_sources/data_import/workload_model/scheduler 四模块 + tests/test_coordination_unit.py（19 例）；routes 新增 6 个 /electricity 端点（data-sources、reset、template、import、coordination/optimize、coordination/workload）；前端 ElectricityPage 加"协同优化"Tab 与全局真实/模拟徽标；docs/数据模板/ 三份 CSV 模板+填表说明；全过程见 docs/改造记录.md。关键约束：导入只存内存、优化默认不超原峰（peak_headroom=0）、零新依赖（CSV 标准库、贪心不用 scipy）。门禁 402 passed/82.25%。
 - **第二批第1项完成（2026-09-07）**：domestic_tariff/public_data 两新模块 + data_sources 增 source 三态来源（enterprise/public）+ scheduler 增 green_override + routes 增 8 端点；前端协同优化页增'一键载入公开数据'卡（蒙西电价/乌兰察布绿电/集群负荷回放），徽标三态化（○模拟/◐公开/●企业）；tests/test_batch2_open_data.py 18 例（注意旧 test_public_data.py 是 Ember/GPU 数据集测试 57 例，勿覆盖）；全量 421 passed、82.55%；浏览器实测公开电价+负荷日省 31,934 元(7.32%)、叠加绿电曲线消纳 42.92%→45.65%；public_data/ 21 文件约6MB；第二批剩余 2-12 项见 docs/改造记录.md
+- **第二批第2项完成（2026-09-07）**：forecasting.py（6基线回测自动选模+经验区间+NWP）+4端点+前端预测卡（回测指标/真实值对照/送入优化器闭环）；EDA 脚本 analysis/eda_forecast*.py 留档；实测 Google 负荷 nMAE9.6%、绿电统计 MAE0.267、NWP 不编造准确率；435 passed/82.94%。数据纪律：页面每个准确率带评估点数，预测值标注非实测。
 - **真实飞书桥接已接通（2026-09-05）**：backend/.env 配 FEISHU_CHAT_ID + 7 个 FEISHU_AGENT_OPENIDS（群「ai数据中心团队」，.env 不入库）；开关 GREENFLEX_FEISHU_LIVE_ENABLED；新增 GET /electricity/feishu/status；ask 响应带 source=live/simulated、latency_ms；实测能效/绿电/政策三个智能体真实应答 15-26s；注意 Aily 线程里先有 Working/Completed 进度消息要跳过；thread_id 在首条回复出现后才挂到根消息上，故发现线程与取回复合并为一个轮询循环
 
 ---

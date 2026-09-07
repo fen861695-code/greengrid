@@ -180,6 +180,22 @@ export type PublicWorkloadDay = {
   assumptions: string
 }
 
+export type ForecastBacktest = {
+  mae: number; nmae_pct: number; eval_points: number
+  mae_by_model: Record<string, number>; interval: string
+}
+
+export type JointForecast = {
+  date: string; hours: string[]
+  load_forecast_mw: number[]; load_p10_mw: number[]; load_p90_mw: number[]
+  load_realized_mw: number[] | null; load_day_oos_mae_mw: number | null
+  green_forecast: number[]; green_p10: number[] | null; green_p90: number[] | null
+  green_realized: number[] | null; green_day_oos_mae: number | null
+  load_model: string; green_mode: string; green_model: string
+  load_backtest: ForecastBacktest; green_backtest: ForecastBacktest | null
+  data_lineage: string
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -207,6 +223,16 @@ export const electricityApi = {
     post<{ ok: boolean; day: PublicWorkloadDay; status: DataSourceStatus }>(
       '/public-data/workload-apply',
       { source, day_index: dayIndex, cluster_it_mw: clusterMw }),
+  jointForecast: (params: {
+    date: string; source: string; dayIndex: number
+    pvMw: number; windMw: number; clusterMw: number
+  }) => get<JointForecast>(
+    `/forecast/joint?date=${params.date}&source=${params.source}`
+    + `&day_index=${params.dayIndex}&pv_mw=${params.pvMw}&wind_mw=${params.windMw}`
+    + `&cluster_it_mw=${params.clusterMw}`),
+  applyForecastLoad: (source: string, dayIndex: number, clusterMw: number) =>
+    post<{ ok: boolean; status: DataSourceStatus }>(
+      '/forecast/apply-load', { source, day_index: dayIndex, cluster_it_mw: clusterMw }),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

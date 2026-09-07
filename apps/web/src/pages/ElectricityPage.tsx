@@ -16,7 +16,7 @@ import { PageHeader } from '../components/PageHeader'
 import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
-  type OptimizeResult, type WorkloadFlex,
+  type JointForecast, type OptimizeResult, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -1054,6 +1054,151 @@ function PublicDataCard({ onApplied, onGreen }: {
   )
 }
 
+const MODEL_ZH: Record<string, string> = {
+  hour_climatology: '小时气候态（历史同时段均值）',
+  blend_lag24_25: '昨日同时25%+气候态75%',
+  blend_lag24_50: '昨日同时50%+气候态50%',
+  blend_lag24_75: '昨日同时75%+气候态25%',
+  lag24_yesterday: '昨日同时',
+  lag168_last_week: '上周同时（周周期）',
+}
+
+function ForecastCard({ onApplied, onGreen }: {
+  onApplied: () => void
+  onGreen: (curve: number[] | null, label: string) => void
+}) {
+  const [date, setDate] = useState('2025-06-21')
+  const [source, setSource] = useState('google')
+  const [dayIndex, setDayIndex] = useState(200)
+  const [clusterMw, setClusterMw] = useState(100)
+  const [pvMw, setPvMw] = useState(60)
+  const [windMw, setWindMw] = useState(120)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [fc, setFc] = useState<JointForecast | null>(null)
+
+  const run = async () => {
+    setBusy(true); setErr('')
+    try {
+      setFc(await electricityApi.jointForecast(
+        { date, source, dayIndex, pvMw, windMw, clusterMw }))
+    } catch (e) { setErr('预测失败：' + (e instanceof Error ? e.message : '')) }
+    setBusy(false)
+  }
+  const feed = async () => {
+    if (!fc) return
+    setBusy(true); setErr('')
+    try {
+      await electricityApi.applyForecastLoad(source, dayIndex, clusterMw)
+      onGreen(fc.green_forecast, `预测绿电·${fc.date}`)
+      onApplied()
+    } catch (e) { setErr('送入优化器失败：' + (e instanceof Error ? e.message : '')) }
+    setBusy(false)
+  }
+
+  const chartData = fc?.hours.map((h, i) => ({
+    hour: h.slice(0, 2),
+    load: fc.load_forecast_mw[i],
+    bandLo: fc.load_p10_mw[i] ?? 0,
+    band: Math.max(0, (fc.load_p90_mw[i] ?? 0) - (fc.load_p10_mw[i] ?? 0)),
+    actual: fc.load_realized_mw?.[i] ?? null,
+    green: fc.green_forecast[i],
+    gActual: fc.green_realized?.[i] ?? null,
+  }))
+  const inp: CSSProperties = {
+    width: 72, background: '#0f172a', border: '1px solid #334155', borderRadius: 6,
+    color: '#e2e8f0', padding: '3px 6px', fontSize: 12,
+  }
+
+  return (
+    <Card>
+      <h3><TrendingUp size={16} /> 日前负荷-绿电联合预测（模型由真实数据回测自动选择）</h3>
+      <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 8px' }}>
+        不预设模型：系统在目标日之前的真实数据上滚动回测 6 种基线，选误差最小的；
+        历史日期同时返回真实值（虚线）当场对照，未来 14 天自动切换数值天气预报。
+      </p>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
+        日期<input type="date" value={date} onChange={e => setDate(e.target.value)}
+          style={{ ...inp, width: 130 }} />
+        轨迹
+        <select value={source} onChange={e => setSource(e.target.value)} style={{ ...inp, width: 170 }}>
+          <option value="google">Google Borg集群（365天）</option>
+          <option value="alibaba_1">阿里集群样本1（371天）</option>
+          <option value="alibaba_2">阿里集群样本2（371天）</option>
+        </select>
+        第几天<input type="number" value={dayIndex} min={7}
+          onChange={e => setDayIndex(Number(e.target.value))} style={inp} />
+        满载MW<input type="number" value={clusterMw} min={1}
+          onChange={e => setClusterMw(Number(e.target.value))} style={inp} />
+        光伏MW<input type="number" value={pvMw} min={0}
+          onChange={e => setPvMw(Number(e.target.value))} style={inp} />
+        风电MW<input type="number" value={windMw} min={0}
+          onChange={e => setWindMw(Number(e.target.value))} style={inp} />
+        <button className="el-quick-btn" disabled={busy} onClick={run}>
+          {busy ? '计算中...' : '生成24小时预测'}
+        </button>
+        {fc && <button className="el-quick-btn" disabled={busy} onClick={feed}>
+          把预测送入优化器
+        </button>}
+      </div>
+
+      {err && <p style={{ color: '#f87171', fontSize: 12 }}>{err}</p>}
+
+      {fc && (
+        <>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', margin: '10px 0', fontSize: 12 }}>
+            <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(14,165,233,0.1)' }}>
+              负荷模型：<b>{MODEL_ZH[fc.load_model] ?? fc.load_model}</b>，
+              回测 nMAE {fc.load_backtest.nmae_pct}%（{fc.load_backtest.eval_points} 个评估点）
+              {fc.load_day_oos_mae_mw != null && `；当日样本外 MAE ${fc.load_day_oos_mae_mw}MW`}
+            </span>
+            <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(52,211,153,0.1)' }}>
+              绿电：{fc.green_mode === 'nwp_openmeteo_14d'
+                ? '数值天气预报物理转换（准确率上线后滚动校验，不提供未经测算的数字）'
+                : `统计模型「${MODEL_ZH[fc.green_model] ?? fc.green_model}」，`
+                  + `回测 MAE ${fc.green_backtest?.mae}`
+                  + (fc.green_day_oos_mae != null ? `；当日样本外 MAE ${fc.green_day_oos_mae}` : '')}
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 6 }}>
+            负荷预测（MW，浅色带为 P10-P90 经验区间，橙色虚线为当日真实值）
+          </div>
+          <ResponsiveContainer width="100%" height={210}>
+            <AreaChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
+              <XAxis dataKey="hour" tick={{ fontSize: 10, fill: '#94a3b8' }} interval={2} />
+              <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} width={48} />
+              <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', fontSize: 11 }} />
+              <Area type="monotone" dataKey="bandLo" stackId="b" stroke="none" fill="transparent"
+                isAnimationActive={false} />
+              <Area type="monotone" dataKey="band" stackId="b" stroke="none"
+                fill="rgba(14,165,233,0.18)" isAnimationActive={false} name="P10-P90区间" />
+              <Line type="monotone" dataKey="load" stroke="#0ea5e9" dot={false} name="预测负荷" />
+              <Line type="monotone" dataKey="actual" stroke="#f59e0b" dot={false}
+                strokeDasharray="4 3" name="真实值" />
+            </AreaChart>
+          </ResponsiveContainer>
+          <div style={{ fontSize: 12, color: '#94a3b8', margin: '8px 0 6px' }}>
+            绿电占比预测（0-1，橙色虚线为当日真实值）
+          </div>
+          <ResponsiveContainer width="100%" height={190}>
+            <LineChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
+              <XAxis dataKey="hour" tick={{ fontSize: 10, fill: '#94a3b8' }} interval={2} />
+              <YAxis domain={[0, 1]} tick={{ fontSize: 10, fill: '#94a3b8' }} width={40} />
+              <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', fontSize: 11 }} />
+              <Line type="monotone" dataKey="green" stroke="#34d399" dot={false} name="预测绿电占比" />
+              <Line type="monotone" dataKey="gActual" stroke="#f59e0b" dot={false}
+                strokeDasharray="4 3" name="真实值" />
+            </LineChart>
+          </ResponsiveContainer>
+          <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>{fc.data_lineage}</p>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function CoordinationTab() {
   const { data: status, refetch } = useQuery({
     queryKey: ['el-datasources'], queryFn: electricityApi.dataSources,
@@ -1064,12 +1209,14 @@ function CoordinationTab() {
   const [result, setResult] = useState<OptimizeResult | null>(null)
   const [running, setRunning] = useState(false)
   const [greenCurve, setGreenCurve] = useState<GreenCurve | null>(null)
+  const [greenOverride, setGreenOverride] = useState<number[] | null>(null)
+  const [greenLabel, setGreenLabel] = useState('')
   const provenance = overallProvenance(status)
 
   const runOptimize = async () => {
     setRunning(true)
     try {
-      setResult(await electricityApi.optimize(greenCurve?.green_ratio))
+      setResult(await electricityApi.optimize(greenCurve?.green_ratio ?? greenOverride ?? undefined))
     } finally { setRunning(false) }
   }
   const resetDomain = async (d: string) => {
@@ -1085,7 +1232,12 @@ function CoordinationTab() {
   return (
     <div className="el-tab">
       <DataSourceStrip status={status} onReset={resetDomain} />
-      <PublicDataCard onApplied={() => refetch()} onGreen={setGreenCurve} />
+      <PublicDataCard onApplied={() => refetch()} onGreen={(c) => {
+        setGreenCurve(c); setGreenOverride(null); setGreenLabel('')
+      }} />
+      <ForecastCard onApplied={() => refetch()} onGreen={(c, label) => {
+        setGreenOverride(c); setGreenLabel(label); setGreenCurve(null)
+      }} />
       <Card>
         <h3><Upload size={16} /> 导入企业真实数据（CSV，可选）</h3>
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 6px' }}>
@@ -1113,6 +1265,11 @@ function CoordinationTab() {
           {greenCurve && (
             <span style={{ marginLeft: 10, fontSize: 12, color: '#38bdf8' }}>
               <Leaf size={12} /> 已挂公开绿电曲线（{greenCurve.date}，日均 {greenCurve.avg_green_share_pct}%）
+            </span>
+          )}
+          {greenOverride && (
+            <span style={{ marginLeft: 10, fontSize: 12, color: '#34d399' }}>
+              <TrendingUp size={12} /> 已挂{greenLabel}（24时段）
             </span>
           )}
           <span style={{ marginLeft: 10, fontSize: 12, color: 'var(--muted)' }}>

@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from greenflex import domestic_tariff, electricity, public_data
+from greenflex import domestic_tariff, electricity, forecasting, public_data
 from greenflex.ai_act_compliance import (
     GreenFlexComplianceInfo,
     generate_compliance_report,
@@ -731,6 +731,86 @@ async def public_de_price_apply(req: _DePriceApplyRequest) -> dict[str, Any]:
         note="国外公开市场数据，仅用于算法极端场景验证",
     )
     return {"ok": True, "day": day, "status": registry.snapshot()}
+
+
+# ---- 第二批第2项：负荷-绿电联合日前预测（模型由真实数据回测自动选择） ----
+
+
+def _forecast_error(exc: Exception) -> DomainError:
+    if isinstance(exc, public_data.PublicDataMissingError):
+        return DomainError("public_data_missing", str(exc), 404)
+    if isinstance(exc, KeyError):
+        return DomainError("unknown_source", str(exc), 404)
+    return DomainError("bad_forecast_params", str(exc), 422)
+
+
+@router.get("/electricity/forecast/load")
+async def forecast_load(
+    source: str = Query("google"),
+    day_index: int | None = Query(None, ge=7),
+    cluster_it_mw: float = Query(100.0, gt=0),
+) -> dict[str, Any]:
+    """Day-ahead IT-load forecast from a real public cluster trace (walk-forward)."""
+    try:
+        return forecasting.load_forecast(source, day_index, cluster_it_mw)
+    except (ValueError, KeyError, public_data.PublicDataMissingError) as exc:
+        raise _forecast_error(exc) from exc
+
+
+@router.get("/electricity/forecast/green")
+async def forecast_green(
+    date: str = Query(..., description="YYYY-MM-DD；未来14天走NWP，2025历史日走统计回测"),
+    pv_mw: float = Query(60.0, ge=0),
+    wind_mw: float = Query(120.0, ge=0),
+    local_load_mw: float = Query(200.0, gt=0),
+) -> dict[str, Any]:
+    """Day-ahead renewable-share forecast (NWP physical conversion or statistical)."""
+    try:
+        return forecasting.green_forecast(date, pv_mw, wind_mw, local_load_mw)
+    except (ValueError, public_data.PublicDataMissingError) as exc:
+        raise _forecast_error(exc) from exc
+
+
+@router.get("/electricity/forecast/joint")
+async def forecast_joint(
+    date: str = Query(...),
+    source: str = Query("google"),
+    day_index: int | None = Query(None, ge=7),
+    pv_mw: float = Query(60.0, ge=0),
+    wind_mw: float = Query(120.0, ge=0),
+    cluster_it_mw: float = Query(100.0, gt=0),
+) -> dict[str, Any]:
+    """Joint 24h load (MW) + renewable-share forecast aligned on one hour axis."""
+    try:
+        return forecasting.joint_day_ahead(date, source, day_index, pv_mw, wind_mw, cluster_it_mw)
+    except (ValueError, KeyError, public_data.PublicDataMissingError) as exc:
+        raise _forecast_error(exc) from exc
+
+
+class _ForecastLoadApplyRequest(BaseModel):
+    source: str = "google"
+    day_index: int | None = None
+    cluster_it_mw: float = 100.0
+
+
+@router.post("/electricity/forecast/apply-load")
+async def forecast_apply_load(req: _ForecastLoadApplyRequest) -> dict[str, Any]:
+    """把日前负荷预测写入 load_curve 注册表（标注为公开预测值，区别于实测）。"""
+    try:
+        day = forecasting.load_forecast(req.source, req.day_index, req.cluster_it_mw)
+    except (ValueError, KeyError, public_data.PublicDataMissingError) as exc:
+        raise _forecast_error(exc) from exc
+    records = [{"timestamp": day["hours"][t], "total_mw": day["forecast_mw"][t]} for t in range(24)]
+    nmae = day["backtest"]["nmae_pct"]
+    registry.mark_imported(
+        "load_curve",
+        records,
+        source_file=f"日前负荷预测·{day['source_label']}·第{day['day_index'] + 1}天",
+        updated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        source="public",
+        note=f"预测值（模型 {day['model_selected']}，回测 nMAE {nmae}%，非实测）",
+    )
+    return {"ok": True, "forecast": day, "status": registry.snapshot()}
 
 
 def _route_question(question: str) -> str:
