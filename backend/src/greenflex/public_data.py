@@ -23,6 +23,28 @@ _WEATHER_ARCHIVE = PUBLIC_DATA_DIR / "weather" / "ulanqab_2025_hourly_archive.js
 _WEATHER_FORECAST = PUBLIC_DATA_DIR / "weather" / "ulanqab_14d_forecast.json"
 _DE_PRICE = PUBLIC_DATA_DIR / "prices" / "energy_charts_DE-LU_dayahead_price_2025.json"
 
+# 多园区/多年份再分析气象档案（Open-Meteo，零缺失；用于预测跨年稳健性与多园区对比）
+WEATHER_SITES: dict[str, dict[str, Any]] = {
+    "ulanqab": {
+        "label": "乌兰察布（内蒙古枢纽）",
+        "lat": 41.01933,
+        "lon": 113.10984,
+        "years": {
+            2023: "weather/ulanqab_2023_hourly_archive.json",
+            2024: "weather/ulanqab_2024_hourly_archive.json",
+            2025: "weather/ulanqab_2025_hourly_archive.json",
+        },
+    },
+    "horinger": {
+        "label": "和林格尔（内蒙古枢纽·第二园区）",
+        "lat": 40.411,
+        "lon": 111.671,
+        "years": {2025: "weather/horinger_2025_hourly_archive.json"},
+    },
+}
+# 国内电力 CO2 排放因子（生态环境部/国家统计局 公告2024年第33号，2022 数据年）
+_CARBON_FACTORS = PUBLIC_DATA_DIR / "carbon" / "china_grid_carbon_factors_2022.json"
+
 WORKLOAD_FILES: dict[str, tuple[str, str]] = {
     "alibaba_1": ("workload/Alibaba_CPU_Data_Hourly_1.csv", "阿里生产集群CPU轨迹(样本1)"),
     "alibaba_2": ("workload/Alibaba_CPU_Data_Hourly_2.csv", "阿里生产集群CPU轨迹(样本2)"),
@@ -70,25 +92,64 @@ def manifest() -> dict[str, Any]:
         stamps = payload.get("unix_seconds", [])
         days_set = {datetime.fromtimestamp(s, tz=UTC).strftime("%Y-%m-%d") for s in stamps}
         de_dates = len(days_set)
+    weather_sites: dict[str, dict[str, Any]] = {}
+    for key, cfg in WEATHER_SITES.items():
+        years_ok = {y: (PUBLIC_DATA_DIR / rel).exists() for y, rel in cfg["years"].items()}
+        weather_sites[key] = {
+            "label": cfg["label"],
+            "lat": cfg["lat"],
+            "lon": cfg["lon"],
+            "years": years_ok,
+        }
+    carbon_ok = _CARBON_FACTORS.exists()
+    carbon_n = len(china_carbon_factors()) if carbon_ok else 0
     return {
         "weather_archive_available": weather_ok,
         "weather_date_range": ["2025-01-01", "2025-12-31"] if weather_ok else [],
         "weather_forecast_available": forecast_ok,
+        "weather_sites": weather_sites,
         "workloads": workloads,
         "de_price_available": de_ok,
         "de_price_days": de_dates,
+        "china_carbon_factors_available": carbon_ok,
+        "china_carbon_factor_records": carbon_n,
         "note": "公开数据仅用于算法开发与验证，不代表企业实测；国外电价不得用于国内收益结论。",
     }
 
 
-def archive_timeseries() -> tuple[list[str], list[float], list[float]]:
-    """全量历史气象序列：(time, GHI W/m2, 100m 风速 m/s)，供预测模块回测。"""
-    hourly = _load_json(_WEATHER_ARCHIVE)["hourly"]
+def archive_timeseries(
+    site: str = "ulanqab", year: int = 2025
+) -> tuple[list[str], list[float], list[float]]:
+    """历史气象序列：(time, GHI W/m2, 100m 风速 m/s)，供预测模块回测。
+
+    默认乌兰察布 2025（向后兼容）；可指定 site/year 做多园区与跨年验证。
+    """
+    try:
+        rel = WEATHER_SITES[site]["years"][year]
+    except KeyError as exc:
+        raise PublicDataMissingError(f"无该园区/年份气象档案：{site}/{year}") from exc
+    hourly = _load_json(PUBLIC_DATA_DIR / rel)["hourly"]
     return (
         list(hourly["time"]),
         [float(x) for x in hourly["shortwave_radiation"]],
         [float(x) for x in hourly["wind_speed_100m"]],
     )
+
+
+def china_carbon_factors(level: str | None = None, name: str | None = None) -> list[dict[str, Any]]:
+    """国内电力 CO2 排放因子记录（kgCO2/kWh），可按 level 或名称过滤。"""
+    records: list[dict[str, Any]] = _load_json(_CARBON_FACTORS)["records"]
+    if level:
+        records = [r for r in records if r["level"] == level]
+    if name:
+        records = [r for r in records if r["name"] == name]
+    return records
+
+
+def carbon_factor_meta() -> dict[str, Any]:
+    """国内碳因子数据集溯源元信息（发布机关/文号/取值日期）。"""
+    meta: dict[str, Any] = _load_json(_CARBON_FACTORS)["meta"]
+    return meta
 
 
 def forecast_timeseries() -> tuple[list[str], list[float], list[float]]:

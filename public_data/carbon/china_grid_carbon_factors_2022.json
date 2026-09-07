@@ -1,0 +1,295 @@
+{
+  "meta": {
+    "dataset": "中国电力二氧化碳排放因子（2022 数据年）",
+    "publisher": "生态环境部、国家统计局",
+    "document": "关于发布2022年电力二氧化碳排放因子的公告（公告 2024 年第33号）",
+    "published": "2024-12-26",
+    "retrieved": "2026-09-07",
+    "source_url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202412/t20241226_1099413.html",
+    "unit": "kgCO2/kWh（= tCO2/MWh）",
+    "usage": "电力消费侧碳核算/多租户碳账单（第9项）；区域值用于无省级数据时的就近取值",
+    "note": "另已有 2024 年度全国电力平均因子 0.5777（生态环境部，见同目录 PDF），口径年份不同，按披露年份选用。"
+  },
+  "records": [
+    {
+      "scope": "national_avg",
+      "level": "national",
+      "name": "全国",
+      "factor_kgco2_per_kwh": 0.5366,
+      "note": "全国电力平均二氧化碳排放因子"
+    },
+    {
+      "scope": "national_excl_nonfossil_market",
+      "level": "national",
+      "name": "全国",
+      "factor_kgco2_per_kwh": 0.5856,
+      "note": "不包括市场化交易的非化石能源电量"
+    },
+    {
+      "scope": "national_fossil_only",
+      "level": "national",
+      "name": "全国",
+      "factor_kgco2_per_kwh": 0.8325,
+      "note": "全国化石能源电力二氧化碳排放因子"
+    },
+    {
+      "scope": "regional_avg",
+      "level": "region",
+      "name": "华北",
+      "factor_kgco2_per_kwh": 0.6776,
+      "note": "区域电力平均"
+    },
+    {
+      "scope": "regional_avg",
+      "level": "region",
+      "name": "东北",
+      "factor_kgco2_per_kwh": 0.5564,
+      "note": "区域电力平均"
+    },
+    {
+      "scope": "regional_avg",
+      "level": "region",
+      "name": "华东",
+      "factor_kgco2_per_kwh": 0.5617,
+      "note": "区域电力平均"
+    },
+    {
+      "scope": "regional_avg",
+      "level": "region",
+      "name": "华中",
+      "factor_kgco2_per_kwh": 0.5395,
+      "note": "区域电力平均"
+    },
+    {
+      "scope": "regional_avg",
+      "level": "region",
+      "name": "西北",
+      "factor_kgco2_per_kwh": 0.5857,
+      "note": "区域电力平均"
+    },
+    {
+      "scope": "regional_avg",
+      "level": "region",
+      "name": "南方",
+      "factor_kgco2_per_kwh": 0.3869,
+      "note": "区域电力平均"
+    },
+    {
+      "scope": "regional_avg",
+      "level": "region",
+      "name": "西南",
+      "factor_kgco2_per_kwh": 0.2268,
+      "note": "区域电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "北京",
+      "factor_kgco2_per_kwh": 0.558,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "天津",
+      "factor_kgco2_per_kwh": 0.7041,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "河北",
+      "factor_kgco2_per_kwh": 0.7252,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "山西",
+      "factor_kgco2_per_kwh": 0.7096,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "内蒙古",
+      "factor_kgco2_per_kwh": 0.6849,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "辽宁",
+      "factor_kgco2_per_kwh": 0.5626,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "吉林",
+      "factor_kgco2_per_kwh": 0.4932,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "黑龙江",
+      "factor_kgco2_per_kwh": 0.5368,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "上海",
+      "factor_kgco2_per_kwh": 0.5849,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "江苏",
+      "factor_kgco2_per_kwh": 0.5978,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "浙江",
+      "factor_kgco2_per_kwh": 0.5153,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "安徽",
+      "factor_kgco2_per_kwh": 0.6782,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "福建",
+      "factor_kgco2_per_kwh": 0.4092,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "江西",
+      "factor_kgco2_per_kwh": 0.5752,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "山东",
+      "factor_kgco2_per_kwh": 0.641,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "河南",
+      "factor_kgco2_per_kwh": 0.6058,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "湖北",
+      "factor_kgco2_per_kwh": 0.4364,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "湖南",
+      "factor_kgco2_per_kwh": 0.49,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "广东",
+      "factor_kgco2_per_kwh": 0.4403,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "广西",
+      "factor_kgco2_per_kwh": 0.4044,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "海南",
+      "factor_kgco2_per_kwh": 0.4184,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "重庆",
+      "factor_kgco2_per_kwh": 0.5227,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "四川",
+      "factor_kgco2_per_kwh": 0.1404,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "贵州",
+      "factor_kgco2_per_kwh": 0.4989,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "云南",
+      "factor_kgco2_per_kwh": 0.1073,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "陕西",
+      "factor_kgco2_per_kwh": 0.6558,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "甘肃",
+      "factor_kgco2_per_kwh": 0.4772,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "青海",
+      "factor_kgco2_per_kwh": 0.1567,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "宁夏",
+      "factor_kgco2_per_kwh": 0.6423,
+      "note": "省级电力平均"
+    },
+    {
+      "scope": "provincial_avg",
+      "level": "province",
+      "name": "新疆",
+      "factor_kgco2_per_kwh": 0.6231,
+      "note": "省级电力平均"
+    }
+  ]
+}
