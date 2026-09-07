@@ -3,7 +3,7 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Battery, Bolt, CalendarClock,
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
-  Receipt, RotateCcw, Send, ShieldAlert, Timer, TrendingDown, TrendingUp,
+  Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp,
   Upload, Zap,
 } from 'lucide-react'
 import {
@@ -16,7 +16,8 @@ import { PageHeader } from '../components/PageHeader'
 import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
-  type CapabilityProfile, type JointForecast, type OptimizeResult, type WorkloadFlex,
+  type CapabilityProfile, type JointForecast, type OptimizeResult, type SafetyReview,
+  type SafetyRules, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -1359,6 +1360,196 @@ function CapabilityCard() {
   )
 }
 
+const AGENT_ZH: Record<string, string> = {
+  policy: '政策研究', green: '绿电开发', efficiency: '能效液冷', trading: '电力交易',
+  finance: '融资', compute: '算力调度', compliance: '合规ESG',
+}
+
+function SafetyCard() {
+  const [sp, setSp] = useState(28)
+  const [driftH, setDriftH] = useState(3)
+  const [socLo, setSocLo] = useState(10)
+  const [socHi, setSocHi] = useState(92)
+  const [disMw, setDisMw] = useState(12)
+  const [loadMw, setLoadMw] = useState(8)
+  const [ratedMw, setRatedMw] = useState(10)
+  const [renMw, setRenMw] = useState(50)
+  const [gridLoad, setGridLoad] = useState(30)
+  const [scPct, setScPct] = useState(55)
+  const [drDecl, setDrDecl] = useState(10)
+  const [drAct, setDrAct] = useState(10.7)
+  const [review, setReview] = useState<SafetyReview | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const fillPreset = (safe: boolean) => {
+    if (safe) {
+      setSp(24); setDriftH(1.5); setSocLo(40); setSocHi(60); setDisMw(4); setLoadMw(20)
+      setRatedMw(10); setRenMw(5); setGridLoad(30); setScPct(75); setDrDecl(10); setDrAct(10.2)
+    } else {
+      setSp(28); setDriftH(3); setSocLo(10); setSocHi(92); setDisMw(12); setLoadMw(8)
+      setRatedMw(10); setRenMw(50); setGridLoad(30); setScPct(55); setDrDecl(10); setDrAct(10.7)
+    }
+  }
+
+  const run = async () => {
+    setLoading(true)
+    try {
+      const plan = {
+        cooling: { setpoint_c: sp, drift_hours: driftH, step_c: sp > 27 ? 0.6 : 0.4 },
+        storage: {
+          soc_series_pct: [socLo, 50, socHi], charge_mw: [0], discharge_mw: [disMw],
+          rated_power_mw: ratedMw, local_load_mw: [loadMw],
+        },
+        grid: {
+          renewable_mw: [renMw], load_mw: [gridLoad], storage_discharge_mw: [0],
+          spot_market_continuous: false, annual_self_consumption_pct: scPct,
+        },
+        electrical: {
+          total_load_mw: [100, 120], supply_capacity_mw: 135,
+          post_action_load_mw: [25, 24], security_load_mw: 20,
+        },
+        sla: { baseline_flex_mw: [3, 3, 3], optimized_flex_mw: [2, 4, 3] },
+        dr: { declared_mw: drDecl, actual_mw: drAct, sustained_minutes: 60, max_minutes: 120 },
+      }
+      setReview(await electricityApi.safetyReview(plan))
+    } finally { setLoading(false) }
+  }
+
+  const num = (label: string, value: number, set: (v: number) => void, step = 1) => (
+    <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {label}
+      <input type="number" step={step} value={value}
+        onChange={e => set(Number(e.target.value))} style={{ width: 96, padding: '4px 6px' }} />
+    </label>
+  )
+
+  const lvColor: Record<string, string> = {
+    pass: 'rgba(34,197,94,.10)', warn: 'rgba(245,158,11,.12)', block: 'rgba(234,102,104,.12)',
+  }
+  const lvText: Record<string, string> = { pass: '#15803d', warn: '#92400e', block: '#b91c1c' }
+  const lvIcon: Record<string, string> = { pass: '✓', warn: '!', block: '✗' }
+  const alert = review?.feishu_alert
+  const rulesQuery = useQuery({
+    queryKey: ['safety-rules'], queryFn: electricityApi.safetyRules, staleTime: 60 * 60 * 1000,
+  })
+  const ruleBook: SafetyRules | undefined = rulesQuery.data
+
+  return (
+    <Card>
+      <h3><ShieldCheck size={16} /> 安全边界审查门 · 计划执行前的最后一道闸
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+          制冷温区/储能SOC/防倒送/保安负荷/SLA/DR考核，硬红线拦截、软约束告警
+        </span>
+      </h3>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+        {num('制冷设定点°C', sp, setSp, 0.5)}
+        {num('回调持续h', driftH, setDriftH, 0.5)}
+        {num('SOC最低%', socLo, setSocLo)}
+        {num('SOC最高%', socHi, setSocHi)}
+        {num('储放MW', disMw, setDisMw)}
+        {num('本地负荷MW', loadMw, setLoadMw)}
+        {num('PCS额定MW', ratedMw, setRatedMw)}
+        {num('新能源MW', renMw, setRenMw)}
+        {num('直连负荷MW', gridLoad, setGridLoad)}
+        {num('自用比%', scPct, setScPct)}
+        {num('DR申报MW', drDecl, setDrDecl)}
+        {num('DR实际MW', drAct, setDrAct, 0.1)}
+        <button className="el-quick-btn" disabled={loading} onClick={run}>
+          <ShieldAlert size={14} /> {loading ? '审查中...' : '审查这份计划'}
+        </button>
+        <button className="el-quick-btn" onClick={() => fillPreset(false)}>填危险示例</button>
+        <button className="el-quick-btn" onClick={() => fillPreset(true)}>填安全示例</button>
+      </div>
+      <p style={{ fontSize: 11, color: 'var(--muted)', margin: '0 0 8px' }}>
+        生活类比：优化器负责“怎么省钱”，这道闸负责“别为了省钱把机房搞宕机”。
+        每个判定都带国标/政策出处，不拍脑袋。
+      </p>
+
+      {review && (
+        <>
+          <div style={{
+            display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
+            padding: '10px 12px', borderRadius: 10, marginBottom: 8,
+            background: lvColor[review.verdict], color: lvText[review.verdict], fontWeight: 600,
+          }}>
+            <span style={{ fontSize: 18 }}>{lvIcon[review.verdict]}</span>
+            结论：{review.verdict_zh}
+            <span style={{ fontWeight: 400, fontSize: 12 }}>
+              通过 {review.counts.pass} · 告警 {review.counts.warn} · 拦截 {review.counts.block}
+            </span>
+          </div>
+
+          {alert && (
+            <div style={{
+              fontSize: 12, padding: '8px 10px', borderRadius: 8, marginBottom: 8,
+              border: '1px dashed var(--border)', background: 'rgba(0,0,0,.02)',
+            }}>
+              <Bolt size={13} /> <b>飞书闭环钩子：</b>{alert.title}
+              <div style={{ color: 'var(--muted)', marginTop: 2 }}>
+                {alert.needs_approval
+                  ? <>将自动在飞书发起<b>紧急审批卡片</b>，审批人：
+                    {alert.suggested_agents.map(a => AGENT_ZH[a] || a).join('、')}；{alert.approval_note}</>
+                  : <>以消息卡片<b>知会</b>责任人即可，无需审批；{alert.approval_note}</>}
+              </div>
+            </div>
+          )}
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 760 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+                  <th style={{ padding: 4 }}>结果</th><th style={{ padding: 4 }}>类别</th>
+                  <th style={{ padding: 4 }}>红线</th><th style={{ padding: 4 }}>实际值</th>
+                  <th style={{ padding: 4 }}>限值</th><th style={{ padding: 4 }}>处置建议/出处</th>
+                </tr>
+              </thead>
+              <tbody>
+                {review.checks.map((c, i) => (
+                  <tr key={i} style={{ borderTop: '1px solid var(--border)', background: lvColor[c.level] }}>
+                    <td style={{ padding: 4, color: lvText[c.level], fontWeight: 600 }}>
+                      {lvIcon[c.level]} {c.level === 'pass' ? '通过' : c.level === 'warn' ? '告警' : '拦截'}
+                    </td>
+                    <td style={{ padding: 4 }}>{c.category_zh}</td>
+                    <td style={{ padding: 4 }}>{c.name_zh}{c.severity === 'hard' ? '（硬）' : '（软）'}</td>
+                    <td style={{ padding: 4 }}>{c.actual}</td>
+                    <td style={{ padding: 4 }}>{c.limit}</td>
+                    <td style={{ padding: 4, color: 'var(--muted)' }}>
+                      {c.advice}{c.advice ? '；' : ''}{c.source}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <details style={{ marginTop: 10 }}>
+        <summary style={{ fontSize: 12, cursor: 'pointer' }}>
+          <ListChecks size={13} /> 红线手册（{ruleBook?.rules.length ?? 18} 条，全部带出处）
+        </summary>
+        <div style={{ overflowX: 'auto', marginTop: 6 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11, minWidth: 640 }}>
+            <tbody>
+              {(ruleBook?.rules ?? []).map(r => (
+                <tr key={r.key} style={{ borderTop: '1px solid var(--border)' }}>
+                  <td style={{ padding: 3, width: 90 }}>{r.category_zh}</td>
+                  <td style={{ padding: 3 }}>{r.name_zh}</td>
+                  <td style={{ padding: 3 }}>{r.threshold_desc}</td>
+                  <td style={{ padding: 3, color: r.severity === 'hard' ? '#b91c1c' : 'var(--muted)', width: 60 }}>
+                    {r.severity === 'hard' ? '硬红线' : '软约束'}
+                  </td>
+                  <td style={{ padding: 3, color: 'var(--muted)' }}>{r.source}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </Card>
+  )
+}
+
 function CoordinationTab() {
   const { data: status, refetch } = useQuery({
     queryKey: ['el-datasources'], queryFn: electricityApi.dataSources,
@@ -1399,6 +1590,7 @@ function CoordinationTab() {
         setGreenOverride(c); setGreenLabel(label); setGreenCurve(null)
       }} />
       <CapabilityCard />
+      <SafetyCard />
       <Card>
         <h3><Upload size={16} /> 导入企业真实数据（CSV，可选）</h3>
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 6px' }}>

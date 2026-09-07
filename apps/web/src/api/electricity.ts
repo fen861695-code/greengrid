@@ -263,6 +263,53 @@ export interface AccessRules {
   note: string
 }
 
+export interface SafetyCheck {
+  key: string
+  category: string
+  category_zh: string
+  name_zh: string
+  severity: 'hard' | 'soft'
+  level: 'pass' | 'warn' | 'block'
+  limit: string
+  actual: string
+  source: string
+  advice: string
+  violations?: { period: number; [k: string]: number }[]
+  deviation_pct?: number
+}
+
+export interface SafetyReview {
+  verdict: 'pass' | 'warn' | 'block'
+  verdict_zh: string
+  counts: { pass: number; warn: number; block: number; total: number }
+  by_category: Record<string, { pass: number; warn: number; block: number }>
+  checks: SafetyCheck[]
+  feishu_alert: {
+    level: 'info' | 'warning' | 'urgent'
+    needs_approval: boolean
+    title: string
+    text: string
+    suggested_agents: string[]
+    approval_note: string
+  }
+  rules_version: string
+  policy_refs: string[]
+}
+
+export interface SafetyRules {
+  rules: {
+    key: string
+    category: string
+    category_zh: string
+    name_zh: string
+    severity: 'hard' | 'soft'
+    threshold_desc: string
+    source: string
+  }[]
+  envelopes: Record<string, number | [number, number]>
+  policy_refs: string[]
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -314,6 +361,8 @@ export const electricityApi = {
     storage_power_mw: params.storagePowerMw,
     storage_capacity_mwh: params.storageCapacityMwh,
   }),
+  safetyRules: () => get<SafetyRules>('/safety/rules'),
+  safetyReview: (plan: Record<string, unknown>) => post<SafetyReview>('/safety/review', plan),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

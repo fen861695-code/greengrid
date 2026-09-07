@@ -13,7 +13,14 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from greenflex import capability_profile, domestic_tariff, electricity, forecasting, public_data
+from greenflex import (
+    capability_profile,
+    domestic_tariff,
+    electricity,
+    forecasting,
+    public_data,
+    safety_boundary,
+)
 from greenflex.ai_act_compliance import (
     GreenFlexComplianceInfo,
     generate_compliance_report,
@@ -856,6 +863,31 @@ async def capability_profile_build(req: _CapabilityProfileRequest) -> dict[str, 
         raise DomainError("bad_capability_params", str(exc), 422) from exc
     profile["workload_rows"] = len(tasks)
     return profile
+
+
+class _SafetyReviewRequest(BaseModel):
+    cooling: dict[str, Any] | None = None
+    storage: dict[str, Any] | None = None
+    grid: dict[str, Any] | None = None
+    electrical: dict[str, Any] | None = None
+    sla: dict[str, Any] | None = None
+    dr: dict[str, Any] | None = None
+
+
+@router.get("/electricity/safety/rules")
+async def safety_rules() -> dict[str, Any]:
+    """安全边界红线手册（GB50174/ASHRAE/储能规范/650号文/GB-T44260，逐条标来源）。"""
+    return safety_boundary.rules_catalog()
+
+
+@router.post("/electricity/safety/review")
+async def safety_review(req: _SafetyReviewRequest) -> dict[str, Any]:
+    """对一份调度/储能/DR计划做安全审查，返回 pass/warn/block 与飞书告警钩子。"""
+    plan = {k: v for k, v in req.model_dump(exclude_none=True).items() if v}
+    try:
+        return safety_boundary.review_plan(plan)
+    except (ValueError, TypeError) as exc:
+        raise DomainError("bad_safety_plan", str(exc), 422) from exc
 
 
 def _route_question(question: str) -> str:
