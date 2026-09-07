@@ -16,7 +16,7 @@ import { PageHeader } from '../components/PageHeader'
 import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
-  type JointForecast, type OptimizeResult, type WorkloadFlex,
+  type CapabilityProfile, type JointForecast, type OptimizeResult, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -1199,6 +1199,166 @@ function ForecastCard({ onApplied, onGreen }: {
   )
 }
 
+function BasisTag({ basis }: { basis: 'data' | 'assumption' }) {
+  const data = basis === 'data'
+  return (
+    <span style={{
+      fontSize: 10, padding: '1px 6px', borderRadius: 8, whiteSpace: 'nowrap',
+      background: data ? 'rgba(14,165,233,.14)' : 'rgba(245,158,11,.14)',
+      color: data ? '#075985' : '#92400e',
+    }}>{data ? '实测' : '假设'}</span>
+  )
+}
+
+function CapabilityCard() {
+  const [itMw, setItMw] = useState(100)
+  const [coolingRatio, setCoolingRatio] = useState(0.35)
+  const [securityRatio, setSecurityRatio] = useState(0.15)
+  const [storageMw, setStorageMw] = useState(0)
+  const [storageMwh, setStorageMwh] = useState(0)
+  const [profile, setProfile] = useState<CapabilityProfile | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const build = async () => {
+    setLoading(true)
+    try {
+      setProfile(await electricityApi.buildCapability({
+        itMw, coolingRatio, securityRatio,
+        storagePowerMw: storageMw, storageCapacityMwh: storageMwh,
+      }))
+    } finally { setLoading(false) }
+  }
+  const numInput = (label: string, value: number, set: (v: number) => void, step = 1, hint = '') => (
+    <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {label}{hint && <span style={{ color: 'var(--muted)', fontSize: 10 }}>{hint}</span>}
+      <input type="number" step={step} value={value}
+        onChange={e => set(Number(e.target.value))}
+        style={{ width: 110, padding: '4px 6px' }} />
+    </label>
+  )
+  const ov = profile?.site_overview
+
+  return (
+    <Card>
+      <h3><ShieldAlert size={16} /> 可调能力画像 · 需求响应/虚拟电厂准入自检
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+          对照 GB/T 44260、蒙西需求侧响应细则；算力块自动取已导入任务清单
+        </span>
+      </h3>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 10 }}>
+        {numInput('IT 负荷 MW', itMw, setItMw)}
+        {numInput('制冷/IT 比例', coolingRatio, setCoolingRatio, 0.05, 'PUE1.35≈0.35 / PUE1.2≈0.20')}
+        {numInput('保安负荷比例', securityRatio, setSecurityRatio, 0.05, '必须保留不可调')}
+        {numInput('储能功率 MW', storageMw, setStorageMw, 1, '没配就填0')}
+        {numInput('储能容量 MWh', storageMwh, setStorageMwh, 1)}
+        <button className="el-quick-btn" disabled={loading} onClick={build}>
+          <Gauge size={14} /> {loading ? '计算中...' : '生成可调能力画像'}
+        </button>
+      </div>
+
+      {profile && ov && (
+        <>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+            {[
+              ['总负荷', `${fmt(ov.total_load_mw, 1)} MW`],
+              ['保安负荷(不可调)', `${fmt(ov.security_load_mw, 1)} MW`],
+              ['可调容量', `${fmt(ov.adjustable_mw, 2)} MW`],
+              ['调节深度', `${ov.adjustable_depth_pct}%`],
+              ['日等效累计', `${ov.equivalent_daily_hours} h`],
+              ['任务清单行数', `${profile.workload_rows}`],
+            ].map(([k, v]) => (
+              <span key={k} style={{
+                fontSize: 12, padding: '6px 10px', borderRadius: 8,
+                background: 'rgba(0,0,0,.03)', border: '1px solid var(--border)',
+              }}>{k}：<b>{v}</b></span>
+            ))}
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 720 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+                  <th style={{ padding: 4 }}>资源</th><th style={{ padding: 4 }}>可调MW</th>
+                  <th style={{ padding: 4 }}>方向</th><th style={{ padding: 4 }}>响应分级</th>
+                  <th style={{ padding: 4 }}>最长持续</th><th style={{ padding: 4 }}>爬坡%/min</th>
+                  <th style={{ padding: 4 }}>依据</th><th style={{ padding: 4 }}>SLA 风险</th>
+                </tr>
+              </thead>
+              <tbody>
+                {profile.resource_blocks.map(b => (
+                  <tr key={b.resource} style={{ borderTop: '1px solid var(--border)' }}>
+                    <td style={{ padding: 4 }}>{b.resource}</td>
+                    <td style={{ padding: 4 }}><b>{fmt(Number(b.capacity_mw), 2)}</b></td>
+                    <td style={{ padding: 4 }}>{b.direction}</td>
+                    <td style={{ padding: 4 }}>{b.response_label}</td>
+                    <td style={{ padding: 4 }}>{b.max_continuous_hours} h</td>
+                    <td style={{ padding: 4 }}>{b.ramp_pct_per_min}</td>
+                    <td style={{ padding: 4 }}><BasisTag basis={b.basis} /></td>
+                    <td style={{ padding: 4, color: 'var(--muted)' }}>{b.sla_risk}</td>
+                  </tr>
+                ))}
+                {profile.excluded_resources.map(b => (
+                  <tr key={b.resource} style={{ borderTop: '1px solid var(--border)', color: 'var(--muted)' }}>
+                    <td style={{ padding: 4 }}>{b.resource}</td>
+                    <td style={{ padding: 4 }}>—</td>
+                    <td style={{ padding: 4 }} colSpan={5}>{b.decision}：{b.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p style={{ fontSize: 11, color: 'var(--muted)', margin: '6px 0' }}>
+            响应分级 T1-T6 来自 T/CES 负荷资源排查导则（提前通知执行时间）；
+            {profile.resource_blocks.filter(b => b.basis === 'assumption').map(b => b.basis_note).join('；')}
+          </p>
+
+          <h4 style={{ margin: '12px 0 6px' }}><CheckCircle2 size={14} /> 真实准入门槛对照</h4>
+          {profile.access_checklist.map(c => (
+            <div key={c.key} style={{
+              display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12,
+              padding: '6px 8px', marginBottom: 4, borderRadius: 8,
+              background: c.passed ? 'rgba(34,197,94,.10)' : 'rgba(245,158,11,.12)',
+            }}>
+              <span style={{ color: c.passed ? '#15803d' : '#92400e' }}>
+                {c.passed ? '✓ 达标' : '✗ 暂不达标'}
+              </span>
+              <b>{c.scene}</b>
+              <span style={{ color: 'var(--muted)' }}>门槛：{c.threshold}；你现在：{c.actual}</span>
+              <span style={{ color: 'var(--muted)', fontSize: 10 }}>（{c.source}）</span>
+              {!c.passed && c.hint && <span style={{ color: '#92400e' }}>{c.hint}</span>}
+            </div>
+          ))}
+
+          <h4 style={{ margin: '12px 0 6px' }}><FileText size={14} /> 日前邀约申报建议（蒙西流程）</h4>
+          <div style={{ fontSize: 12, display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+            <span style={{ padding: '4px 10px', background: 'rgba(0,0,0,.03)', borderRadius: 8 }}>
+              日前可报容量：<b>{fmt(profile.bid_suggestion.bid_capacity_mw, 2)} MW</b></span>
+            <span style={{ padding: '4px 10px', background: 'rgba(0,0,0,.03)', borderRadius: 8 }}>
+              分钟级可响应：<b>{fmt(profile.bid_suggestion.fast_response_mw, 2)} MW</b>（含储能）</span>
+            <span style={{ padding: '4px 10px', background: 'rgba(0,0,0,.03)', borderRadius: 8 }}>
+              建议单次时长：{profile.bid_suggestion.bid_duration_hours} h</span>
+          </div>
+          <ol style={{ fontSize: 12, paddingLeft: 18, margin: '4px 0' }}>
+            {profile.bid_suggestion.timeline.map(t => <li key={t}>{t}</li>)}
+          </ol>
+          <p style={{ fontSize: 11, color: 'var(--muted)', margin: '4px 0' }}>
+            响应量核算：{profile.bid_suggestion.baseline_method}<br />
+            {profile.bid_suggestion.price_band_note}；{profile.bid_suggestion.target_deviation_note}
+          </p>
+
+          <h4 style={{ margin: '12px 0 6px' }}><ShieldAlert size={14} /> SLA 安全护栏（真实执行红线）</h4>
+          <ul style={{ fontSize: 12, paddingLeft: 18, margin: '4px 0' }}>
+            {profile.sla_safeguards.map(x => <li key={x}>{x}</li>)}
+          </ul>
+          <p style={{ fontSize: 10, color: 'var(--muted)', marginTop: 8 }}>
+            依据：{profile.policy_refs.join('；')}。{profile.data_lineage}
+          </p>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function CoordinationTab() {
   const { data: status, refetch } = useQuery({
     queryKey: ['el-datasources'], queryFn: electricityApi.dataSources,
@@ -1238,6 +1398,7 @@ function CoordinationTab() {
       <ForecastCard onApplied={() => refetch()} onGreen={(c, label) => {
         setGreenOverride(c); setGreenLabel(label); setGreenCurve(null)
       }} />
+      <CapabilityCard />
       <Card>
         <h3><Upload size={16} /> 导入企业真实数据（CSV，可选）</h3>
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 6px' }}>

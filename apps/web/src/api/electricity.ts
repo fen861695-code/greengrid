@@ -196,6 +196,73 @@ export type JointForecast = {
   data_lineage: string
 }
 
+export interface CapabilityBlock {
+  resource: string
+  capacity_mw: number
+  direction: string
+  response_class: string
+  response_label: string
+  ramp_pct_per_min: number
+  max_continuous_hours: number | string
+  resume_hours: number
+  daily_calls_limit: number
+  sla_risk: string
+  control_need: string
+  basis: 'data' | 'assumption'
+  basis_note: string
+}
+
+export interface AccessCheck {
+  key: string
+  scene: string
+  metric: string
+  threshold: string
+  actual: string
+  passed: boolean
+  source: string
+  hint: string
+}
+
+export interface CapabilityProfile {
+  site_overview: {
+    total_load_mw: number
+    it_mw: number
+    security_load_mw: number
+    adjustable_mw: number
+    adjustable_depth_pct: number
+    equivalent_daily_hours: number
+  }
+  resource_blocks: CapabilityBlock[]
+  excluded_resources: { resource: string; capacity_mw: number; decision: string; reason: string }[]
+  access_checklist: AccessCheck[]
+  bid_suggestion: {
+    bid_capacity_mw: number
+    fast_response_mw: number
+    bid_duration_hours: number
+    price_band_note: string
+    timeline: string[]
+    baseline_method: string
+    target_deviation_pct: number
+    target_deviation_note: string
+  }
+  sla_safeguards: string[]
+  response_class_legend: Record<string, string>
+  assumptions: string[]
+  overridden_params: string[]
+  data_lineage: string
+  policy_refs: string[]
+  workload_rows: number
+}
+
+export interface AccessRules {
+  rules: {
+    key: string; scene: string; metric: string; threshold: string
+    limit_value: number; unit: string; source: string
+  }[]
+  response_class_legend: Record<string, { range_min: [number, number | null]; label_zh: string }>
+  note: string
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -233,6 +300,20 @@ export const electricityApi = {
   applyForecastLoad: (source: string, dayIndex: number, clusterMw: number) =>
     post<{ ok: boolean; status: DataSourceStatus }>(
       '/forecast/apply-load', { source, day_index: dayIndex, cluster_it_mw: clusterMw }),
+  capabilityRules: () => get<AccessRules>('/capability/access-rules'),
+  buildCapability: (params: {
+    itMw: number; coolingRatio?: number; securityRatio?: number
+    coolingReleasePct?: number; coolingMaxHours?: number
+    storagePowerMw?: number; storageCapacityMwh?: number
+  }) => post<CapabilityProfile>('/capability/profile', {
+    it_mw: params.itMw,
+    cooling_ratio: params.coolingRatio,
+    security_ratio: params.securityRatio,
+    cooling_release_pct: params.coolingReleasePct,
+    cooling_max_hours: params.coolingMaxHours,
+    storage_power_mw: params.storagePowerMw,
+    storage_capacity_mwh: params.storageCapacityMwh,
+  }),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

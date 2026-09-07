@@ -5,6 +5,7 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 ## [Unreleased]
 
 ### Added
+- **Batch-2 item 3 (adjustable-capability profile / DR-VPP access self-check)**: `capability_profile.py` builds a data-center adjustable-resource profile grounded in T/CES load census guide, GB/T 44260-2024 and the Mengxi demand-response rule (compute time-shift measured from the real task portfolio, cooling/storage as explicit assumptions, UPS excluded as safety floor), T1-T6 response classes, Mengxi/national access-threshold checklist with cited document numbers, day-ahead bid suggestion with the real D-1 invitation timeline and baseline verification method, SLA safeguards; 2 API endpoints and a coordination-tab profile card; 19 new backend tests.
 
 - **Batch-2 item 2 (data-grounded day-ahead forecasting)**: `forecasting.py` with 6 explainable baselines auto-selected by walk-forward backtest on the real series (no ML dependencies), empirical P10/P90 residual bands, public-cluster IT-load forecast, Ulanqab renewable-share forecast (statistical backtest for history, NWP physical conversion for next 14 days, no fabricated accuracy), joint 24h forecast, 4 API endpoints, forecast-to-optimizer loop, and a coordination-tab forecast panel showing backtest metrics vs realized values. EDA scripts under analysis/. Tests: 435 passed, 82.94% coverage.
 

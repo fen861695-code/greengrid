@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from greenflex import domestic_tariff, electricity, forecasting, public_data
+from greenflex import capability_profile, domestic_tariff, electricity, forecasting, public_data
 from greenflex.ai_act_compliance import (
     GreenFlexComplianceInfo,
     generate_compliance_report,
@@ -811,6 +811,51 @@ async def forecast_apply_load(req: _ForecastLoadApplyRequest) -> dict[str, Any]:
         note=f"预测值（模型 {day['model_selected']}，回测 nMAE {nmae}%，非实测）",
     )
     return {"ok": True, "forecast": day, "status": registry.snapshot()}
+
+
+class _CapabilityProfileRequest(BaseModel):
+    it_mw: float = 100.0
+    cooling_ratio: float | None = None
+    security_ratio: float | None = None
+    cooling_release_pct: float | None = None
+    cooling_max_hours: float | None = None
+    storage_power_mw: float | None = None
+    storage_capacity_mwh: float | None = None
+
+
+@router.get("/electricity/capability/access-rules")
+async def capability_access_rules() -> dict[str, Any]:
+    """真实准入门槛规则书（蒙西细则/GB-T 44260，标注文号，供前端对照展示）。"""
+    return {
+        "rules": [
+            {
+                "key": r.key,
+                "scene": r.scene,
+                "metric": r.metric,
+                "threshold": r.threshold,
+                "limit_value": r.limit_value,
+                "unit": r.unit,
+                "source": r.source,
+            }
+            for r in capability_profile.ACCESS_RULES
+        ],
+        "response_class_legend": capability_profile.RESPONSE_CLASSES,
+        "note": "门槛随各地细则滚动更新，正式申报前以电力交易中心/负荷管理中心最新公告为准",
+    }
+
+
+@router.post("/electricity/capability/profile")
+async def capability_profile_build(req: _CapabilityProfileRequest) -> dict[str, Any]:
+    """可调能力画像：算力块取任务清单实测，制冷/储能取显式假设参数。"""
+    tasks = registry.get_dataset("workload")
+    params = req.model_dump(exclude_none=True)
+    it_mw = params.pop("it_mw")
+    try:
+        profile = capability_profile.build_profile(tasks, **params, it_mw=it_mw)
+    except (ValueError, TypeError) as exc:
+        raise DomainError("bad_capability_params", str(exc), 422) from exc
+    profile["workload_rows"] = len(tasks)
+    return profile
 
 
 def _route_question(question: str) -> str:

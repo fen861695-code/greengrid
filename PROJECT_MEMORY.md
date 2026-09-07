@@ -46,6 +46,7 @@
 | `domestic_tariff.py` | **第二批1**：蒙西工商业峰谷电价规则引擎（7电压等级/大小风季/尖峰深谷/24·96点，4月官方表交叉校验） |
 | `public_data.py` | **第二批1**：本地公开数据加载器（乌兰察布气象→绿电曲线、阿里/Google轨迹回放、德国电价验证用），运行时不联网 |
 | `forecasting.py` | **第二批2**：日前24h负荷/绿电预测；6基线walk-forward回测自动选模、P10/P90经验区间、历史日统计回测/未来日NWP物理转换、joint联合预测；准确率必须来自真实回测 |
+- `capability_profile.py`（第二批3）：可调能力画像/准入自检（T1-T6、蒙西+GB/T44260门槛、申报建议、SLA护栏），端点 GET capability/access-rules、POST capability/profile
 | `data_import.py` | **第一批**：零依赖 CSV 导入器，中英文表头别名、坏行跳过、模板常量 TEMPLATES |
 | `workload_model.py` | **第一批**：任务四分类（刚性/短时可推迟/长时连续/长时可中断）+ 柔性画像汇总 |
 | `scheduler.py` | **第一批**：日前优化 v1，可解释贪心时移（绿电加权打分、不超原峰、柔性电量守恒），导入数据优先否则内置样例 |；**第二批1** run_day_ahead 增 green_override 外部绿电曲线入参
