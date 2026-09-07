@@ -18,6 +18,7 @@ from greenflex import (
     domestic_tariff,
     electricity,
     forecasting,
+    microgrid_balance,
     public_data,
     safety_boundary,
     storage_strategy,
@@ -949,6 +950,86 @@ async def storage_plan(req: _StoragePlanRequest) -> dict[str, Any]:
         raise DomainError("bad_storage_params", str(exc), 422) from exc
     plan["load_lineage"] = lineage
     return plan
+
+
+class _SglsBalanceRequest(BaseModel):
+    load_mw: list[float] | None = None
+    renewable_mw: list[float] | None = None
+    workload_source: str | None = None
+    day_index: int = 200
+    cluster_it_mw: float = 100.0
+    date: str = "2025-06-21"
+    pv_mw: float = 60.0
+    wind_mw: float = 120.0
+    site: str = "ulanqab"
+    year: int = 2025
+    power_mw: float = 10.0
+    capacity_mwh: float = 40.0
+    soc_init_pct: float = 50.0
+    rte: float = storage_strategy.DEFAULT_RTE
+    allow_export: bool = False
+    grid_carbon_factor_kg_per_kwh: float | None = None
+
+
+@router.post("/electricity/sgls/balance")
+async def sgls_balance(req: _SglsBalanceRequest) -> dict[str, Any]:
+    """源网荷储 24h 平衡 + S1/S2/S3 三方案对比；负荷/绿电可直传或由公开数据现取。"""
+    if req.load_mw is not None and req.renewable_mw is not None:
+        load = [float(x) for x in req.load_mw]
+        renewable = [float(x) for x in req.renewable_mw]
+        ren_meta = None
+    else:
+        if req.workload_source is None:
+            raise DomainError(
+                "bad_sgls_params", "必须同时提供 load_mw+renewable_mw 或 workload_source+date", 422
+            )
+        try:
+            day = public_data.workload_day(req.workload_source, req.day_index, req.cluster_it_mw)
+            ren_day = public_data.renewable_day(
+                req.date, req.pv_mw, req.wind_mw, req.site, req.year
+            )
+        except public_data.PublicDataMissingError as exc:
+            raise DomainError("public_data_missing", str(exc), 404) from exc
+        except (KeyError, ValueError) as exc:
+            raise DomainError("bad_sgls_params", str(exc), 422) from exc
+        load = list(day["total_mw"])
+        renewable = list(ren_day["renewable_mw"])
+        ren_meta = {
+            "date": req.date,
+            "site": req.site,
+            "year": req.year,
+            "pv_mw": req.pv_mw,
+            "wind_mw": req.wind_mw,
+        }
+    try:
+        balance = microgrid_balance.build_balance(
+            load,
+            renewable,
+            power_mw=req.power_mw,
+            capacity_mwh=req.capacity_mwh,
+            soc_init_pct=req.soc_init_pct,
+            rte=req.rte,
+            allow_export=req.allow_export,
+            grid_carbon_factor_kg_per_kwh=req.grid_carbon_factor_kg_per_kwh,
+        )
+        scenarios = microgrid_balance.compare_scenarios(
+            load,
+            renewable,
+            power_mw=req.power_mw,
+            capacity_mwh=req.capacity_mwh,
+            soc_init_pct=req.soc_init_pct,
+            rte=req.rte,
+            grid_carbon_factor_kg_per_kwh=req.grid_carbon_factor_kg_per_kwh,
+        )
+    except microgrid_balance.BalanceError as exc:
+        raise DomainError("bad_sgls_params", str(exc), 422) from exc
+    return {
+        "renewable_meta": ren_meta,
+        "selected_allow_export": req.allow_export,
+        "balance": balance,
+        "scenarios": scenarios["scenarios"],
+        "scenario_note": scenarios["note"],
+    }
 
 
 def _route_question(question: str) -> str:

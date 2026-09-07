@@ -3,7 +3,7 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Battery, Bolt, CalendarClock,
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
-  BatteryCharging, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp,
+  BatteryCharging, Network, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp,
   Upload, Zap,
 } from 'lucide-react'
 import {
@@ -17,7 +17,7 @@ import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
   type CapabilityProfile, type JointForecast, type OptimizeResult, type SafetyReview,
-  type SafetyRules, type StoragePlan, type WorkloadFlex,
+  type SafetyRules, type SglsResult, type StoragePlan, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -1705,6 +1705,168 @@ function StorageCard() {
   )
 }
 
+function SglsCard() {
+  const [source, setSource] = useState('google')
+  const [dayIndex, setDayIndex] = useState(200)
+  const [clusterMw, setClusterMw] = useState(100)
+  const [date, setDate] = useState('2025-06-21')
+  const [pvMw, setPvMw] = useState(60)
+  const [windMw, setWindMw] = useState(120)
+  const [powerMw, setPowerMw] = useState(10)
+  const [capMwh, setCapMwh] = useState(40)
+  const [allowExport, setAllowExport] = useState(false)
+  const [carbon, setCarbon] = useState(0.5857)
+  const [res, setRes] = useState<SglsResult | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const run = async () => {
+    setLoading(true); setErr(null)
+    try {
+      setRes(await electricityApi.sglsBalance({
+        workload_source: source, day_index: dayIndex, cluster_it_mw: clusterMw,
+        date, pv_mw: pvMw, wind_mw: windMw, power_mw: powerMw, capacity_mwh: capMwh,
+        soc_init_pct: 50, allow_export: allowExport,
+        grid_carbon_factor_kg_per_kwh: carbon > 0 ? carbon : null,
+      }))
+    } catch (e) { setErr(String(e)) } finally { setLoading(false) }
+  }
+  const num = (label: string, value: number, set: (v: number) => void, step = 1) => (
+    <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {label}
+      <input type="number" step={step} value={value}
+        onChange={e => set(Number(e.target.value))} style={{ width: 84, padding: '4px 6px' }} />
+    </label>
+  )
+  const b = res?.balance
+  const chartData = b ? b.load_mw.map((_, i) => ({
+    t: `${String(i).padStart(2, '0')}:00`,
+    ren: b.renewable_mw[i], grid: b.grid_import_mw[i], load: b.load_mw[i], soc: b.soc_pct[i],
+  })) : []
+  const fmt = (v: number) => v.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
+  const co2t = (kg: number | null) => (kg == null ? '—' : `${(kg / 1000).toFixed(1)} 吨`)
+
+  return (
+    <Card>
+      <h3><Network size={16} /> 源网荷储看板 · 绿电先用、储能缓冲、电网兜底，一眼看清能量从哪来到哪去
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+          逐时能量守恒；同口径对比全部网购/自发自用/余电上网三种方案
+        </span>
+      </h3>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          负荷轨迹
+          <select value={source} onChange={e => setSource(e.target.value)} style={{ width: 130, padding: '4px 6px' }}>
+            <option value="google">Google集群</option>
+            <option value="alibaba_1">阿里集群1</option>
+            <option value="alibaba_2">阿里集群2</option>
+          </select>
+        </label>
+        {num('第几天', dayIndex, setDayIndex)}
+        {num('满载MW', clusterMw, setClusterMw)}
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          气象日期
+          <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ width: 140, padding: '4px 6px' }} />
+        </label>
+        {num('光伏MW', pvMw, setPvMw)}
+        {num('风电MW', windMw, setWindMw)}
+        {num('储功率MW', powerMw, setPowerMw)}
+        {num('储容量MWh', capMwh, setCapMwh)}
+        {num('电网碳因子', carbon, setCarbon, 0.0001)}
+        <label style={{ fontSize: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
+          <input type="checkbox" checked={allowExport} onChange={e => setAllowExport(e.target.checked)} />
+          允许余电上网(S3)
+        </label>
+        <button className="el-quick-btn" disabled={loading} onClick={run}>
+          <Network size={14} /> {loading ? '计算中...' : '生成平衡看板'}
+        </button>
+      </div>
+      <p style={{ fontSize: 11, color: 'var(--muted)', margin: '0 0 8px' }}>
+        生活类比：绿电是“自家屋顶发的电”，优先自己用、用不完先充进“充电宝（储能）”，再多余才考虑上网/弃掉；
+        不够用先放储能、最后才向电网买。默认碳因子 0.5857 是西北区域官方值（kgCO2/kWh）。
+      </p>
+      {err && <div style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{err}</div>}
+
+      {b && res && (
+        <>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+            {[
+              ['绿电供能占比%', `${b.green_share_of_load_pct}`, '#15803d'],
+              ['绿电自发自用率%', `${b.renewable_self_consumption_pct}`, '#15803d'],
+              ['网购电量MWh', fmt(b.energy_mwh.grid_import), '#b45309'],
+              ['网购峰值MW', b.grid_import_peak_mw.toFixed(1), '#b45309'],
+              [allowExport ? '余电外送MWh' : '弃电MWh', fmt(b.energy_mwh.export_or_curtail), '#6b21a8'],
+              ['网购碳排放', co2t(b.grid_co2_kg), '#374151'],
+            ].map(([label, val, color]) => (
+              <div key={label} style={{
+                minWidth: 118, padding: '8px 10px', borderRadius: 10,
+                background: 'rgba(0,0,0,.03)', border: '1px solid var(--border)',
+              }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{label}</div>
+                <div style={{ fontSize: 17, fontWeight: 600, color }}>{val}</div>
+              </div>
+            ))}
+            <div style={{
+              padding: '8px 10px', borderRadius: 10, fontSize: 12, alignSelf: 'center', fontWeight: 600,
+              background: b.conservation_check.balanced ? 'rgba(34,197,94,.10)' : 'rgba(234,102,104,.10)',
+              color: b.conservation_check.balanced ? '#15803d' : '#b91c1c',
+            }}>
+              能量守恒校验：{b.conservation_check.balanced ? '✓ 两条电量账都对平' : '✗ 未对平'}
+            </div>
+          </div>
+
+          <div style={{ fontSize: 12, marginBottom: 4, fontWeight: 600 }}>24h 能量流：绿电出力 / 网购 / 负荷（右轴 SOC%）</div>
+          <ResponsiveContainer width="100%" height={240}>
+            <AreaChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,.08)" />
+              <XAxis dataKey="t" interval={2} fontSize={10} />
+              <YAxis fontSize={10} />
+              <YAxis yAxisId="soc" orientation="right" domain={[0, 100]} fontSize={10} unit="%" />
+              <Tooltip />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Area yAxisId="" type="monotone" dataKey="ren" name="绿电出力MW" stroke="#22c55e"
+                fill="rgba(34,197,94,.18)" strokeWidth={1.6} />
+              <Area yAxisId="" type="monotone" dataKey="grid" name="电网购买MW" stroke="#f59e0b"
+                fill="rgba(245,158,11,.16)" strokeWidth={1.6} />
+              <Line yAxisId="" type="monotone" dataKey="load" name="负荷MW" stroke="#6b7280" strokeWidth={2} dot={false} />
+              <Line yAxisId="soc" type="monotone" dataKey="soc" name="储能SOC%" stroke="#8b5cf6" dot={false} strokeWidth={1.4} />
+            </AreaChart>
+          </ResponsiveContainer>
+
+          <div style={{ fontSize: 12, margin: '10px 0 4px', fontWeight: 600 }}>三种供电方案同口径对比（负荷与风光资源完全相同）</div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead>
+              <tr style={{ background: 'rgba(0,0,0,.04)', textAlign: 'right' }}>
+                <th style={{ textAlign: 'left', padding: '6px 8px' }}>方案</th>
+                <th style={{ padding: '6px 8px' }}>网购MWh</th>
+                <th style={{ padding: '6px 8px' }}>网购峰值MW</th>
+                <th style={{ padding: '6px 8px' }}>绿电占比%</th>
+                <th style={{ padding: '6px 8px' }}>自用率%</th>
+                <th style={{ padding: '6px 8px' }}>弃/外送MWh</th>
+                <th style={{ padding: '6px 8px' }}>网购碳排</th>
+              </tr>
+            </thead>
+            <tbody>
+              {res.scenarios.map(sc => (
+                <tr key={sc.key} style={{ borderBottom: '1px solid var(--border)', textAlign: 'right' }}>
+                  <td style={{ textAlign: 'left', padding: '6px 8px' }}>{sc.label}</td>
+                  <td style={{ padding: '6px 8px' }}>{fmt(sc.grid_import_mwh)}</td>
+                  <td style={{ padding: '6px 8px' }}>{sc.grid_import_peak_mw.toFixed(1)}</td>
+                  <td style={{ padding: '6px 8px', color: '#15803d', fontWeight: 600 }}>{sc.green_share_of_load_pct}</td>
+                  <td style={{ padding: '6px 8px' }}>{sc.renewable_self_consumption_pct}</td>
+                  <td style={{ padding: '6px 8px' }}>{fmt(sc.export_or_curtail_mwh)}</td>
+                  <td style={{ padding: '6px 8px' }}>{co2t(sc.grid_co2_kg)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p style={{ fontSize: 11, color: 'var(--muted)', margin: '8px 0 0' }}>{res.scenario_note}</p>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function CoordinationTab() {
   const { data: status, refetch } = useQuery({
     queryKey: ['el-datasources'], queryFn: electricityApi.dataSources,
@@ -1747,6 +1909,7 @@ function CoordinationTab() {
       <CapabilityCard />
       <SafetyCard />
       <StorageCard />
+      <SglsCard />
       <Card>
         <h3><Upload size={16} /> 导入企业真实数据（CSV，可选）</h3>
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 6px' }}>

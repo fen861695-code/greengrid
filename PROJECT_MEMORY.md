@@ -49,6 +49,7 @@
 - `capability_profile.py`（第二批3）：可调能力画像/准入自检（T1-T6、蒙西+GB/T44260门槛、申报建议、SLA护栏），端点 GET capability/access-rules、POST capability/profile
 - `safety_boundary.py`（第二批4）：安全边界审查门（18条红线hard/soft、六类审查、pass/warn/block、feishu_alert审批钩子），端点 GET safety/rules、POST safety/review；纯函数只读不写
 - `storage_strategy.py`（第二批5）：储能充放策略，峰谷套利+需量管理；时序物理仿真卡 PCS功率/SOC带/防逆流，SOC常量复用 safety_boundary，反向预留电量做到需量优先于套利，收益分电量/基本电费两笔（不填需量电价不编钱）；端点 GET storage/defaults、POST storage/plan
+- `microgrid_balance.py`（第二批6）：源网荷储平衡，绿电→储→网优先级时序仿真、两条能量守恒账校验，build_balance/compare_scenarios(S1/S2/S3)，端点 POST sgls/balance；public_data.renewable_day 取绝对风光出力
 | `data_import.py` | **第一批**：零依赖 CSV 导入器，中英文表头别名、坏行跳过、模板常量 TEMPLATES |
 | `workload_model.py` | **第一批**：任务四分类（刚性/短时可推迟/长时连续/长时可中断）+ 柔性画像汇总 |
 | `scheduler.py` | **第一批**：日前优化 v1，可解释贪心时移（绿电加权打分、不超原峰、柔性电量守恒），导入数据优先否则内置样例 |；**第二批1** run_day_ahead 增 green_override 外部绿电曲线入参

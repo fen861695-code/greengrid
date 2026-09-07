@@ -4,6 +4,12 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 
 ## [Unreleased]
 
+### 第二批第 6 项：源网荷储看板（2026-09-08）
+- public_data 新增 renewable_day（按日期/园区/年份取绝对风光出力）。
+- 新增 `microgrid_balance.py`：绿电→储→网优先级时序平衡，两条能量守恒账逐次校验；build_balance + compare_scenarios（S1全部网购/S2自发自用不反送/S3余电规范上网），含绿电占比、自用率、弃电率、网购碳排。
+- 新增端点 POST /electricity/sgls/balance；前端协同优化页新增源网荷储看板卡（KPI、24h能量流图、三方案对比表）。
+- 新增 tests/test_batch2_sgls.py 14 例；后端 521 passed、覆盖率 84.20%；前端 tsc/vitest(10)/build 全绿；实测 S2 较 S1 网购电量降 75.7%、守恒残差 0。
+
 ### 第二批第 5 项：储能充放策略（2026-09-07）
 - 新增 `storage_strategy.py`：峰谷套利 + 需量管理，时序物理仿真，SOC 红线复用 safety_boundary；需量保障优先、充电不抬峰、PCC 防逆流；收益分电量/基本电费两笔，不填需量电价不编钱。
 - 新增端点 `GET /electricity/storage/defaults`、`POST /electricity/storage/plan`（支持直接传负荷或公开轨迹回放）。

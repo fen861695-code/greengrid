@@ -374,6 +374,53 @@ export type StorageDefaults = {
   note: string
 }
 
+export type SglsBalance = {
+  load_mw: number[]
+  renewable_mw: number[]
+  direct_green_mw: number[]
+  charge_mw: number[]
+  discharge_mw: number[]
+  grid_import_mw: number[]
+  surplus_mw: number[]
+  soc_pct: number[]
+  energy_mwh: {
+    load: number; renewable_generated: number; direct_green: number
+    to_storage: number; from_storage: number; grid_import: number; export_or_curtail: number
+  }
+  grid_import_peak_mw: number
+  renewable_self_consumption_pct: number
+  green_share_of_load_pct: number
+  curtailment_pct: number
+  storage_cycles: number
+  allow_export: boolean
+  grid_co2_kg: number | null
+  conservation_check: {
+    load_balance_residual_mwh: number
+    renewable_balance_residual_mwh: number
+    balanced: boolean
+  }
+}
+
+export type SglsScenario = {
+  key: 'grid_only' | 'self_consume' | 'export_allowed'
+  label: string
+  grid_import_mwh: number
+  grid_import_peak_mw: number
+  green_share_of_load_pct: number
+  renewable_self_consumption_pct: number
+  export_or_curtail_mwh: number
+  curtailment_pct: number
+  grid_co2_kg: number | null
+}
+
+export type SglsResult = {
+  renewable_meta: Record<string, unknown> | null
+  selected_allow_export: boolean
+  balance: SglsBalance
+  scenarios: SglsScenario[]
+  scenario_note: string
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -429,6 +476,7 @@ export const electricityApi = {
   safetyReview: (plan: Record<string, unknown>) => post<SafetyReview>('/safety/review', plan),
   storageDefaults: () => get<StorageDefaults>('/storage/defaults'),
   storagePlan: (body: Record<string, unknown>) => post<StoragePlan>('/storage/plan', body),
+  sglsBalance: (body: Record<string, unknown>) => post<SglsResult>('/sgls/balance', body),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

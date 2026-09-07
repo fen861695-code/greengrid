@@ -247,6 +247,39 @@ def green_curve(
     }
 
 
+def renewable_day(
+    date: str,
+    pv_mw: float = 60.0,
+    wind_mw: float = 120.0,
+    site: str = "ulanqab",
+    year: int = 2025,
+) -> dict[str, Any]:
+    """某自然日 24h 的绝对风光出力（MW），供源网荷储平衡使用。"""
+    if pv_mw < 0 or wind_mw < 0:
+        raise ValueError("装机容量不能为负")
+    times, ghi, wind100 = archive_timeseries(site, year)
+    idx = [i for i, t in enumerate(times) if t.startswith(date)]
+    if len(idx) != 24:
+        raise PublicDataMissingError(
+            f"日期 {date} 在 {site}/{year} 气象档案中应取到 24 小时，实际 {len(idx)}"
+        )
+    pv_all, wind_all = renewable_outputs(ghi, wind100, pv_mw, wind_mw)
+    pv_day = [round(pv_all[i], 3) for i in idx]
+    wind_day = [round(wind_all[i], 3) for i in idx]
+    total = [round(pv_day[h] + wind_day[h], 3) for h in range(24)]
+    return {
+        "date": date,
+        "site": site,
+        "year": year,
+        "hours": [f"{h:02d}:00" for h in range(24)],
+        "pv_mw_curve": pv_day,
+        "wind_mw_curve": wind_day,
+        "renewable_mw": total,
+        "pv_capacity_mw": pv_mw,
+        "wind_capacity_mw": wind_mw,
+    }
+
+
 def workload_day(
     source: str = "alibaba_1", day_index: int = 0, cluster_it_mw: float = 100.0
 ) -> dict[str, Any]:
