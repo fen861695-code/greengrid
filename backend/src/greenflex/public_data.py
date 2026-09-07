@@ -1,0 +1,226 @@
+"""Loaders for the downloaded public datasets under ``public_data/`` (batch-2).
+
+运行时不联网：文件在 2026-09-06 一次性下载（见 public_data/00_README.md）。
+所有输出都显式标注假设，前端以"公开数据"徽标区别于"企业真实数据"。
+
+提供三类加载器：
+  * green_curve  —— 乌兰察布 Open-Meteo 历史气象 -> 次日 24 点绿电占比曲线；
+  * workload_day —— 阿里/Google 真实集群小时 CPU 轨迹 -> 24 点机房负荷曲线；
+  * de_price_day —— 德国 2025 日前电价（含负电价）-> 24 点价格，算法极端场景验证。
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+PUBLIC_DATA_DIR = Path(__file__).resolve().parents[3] / "public_data"
+
+_WEATHER_ARCHIVE = PUBLIC_DATA_DIR / "weather" / "ulanqab_2025_hourly_archive.json"
+_WEATHER_FORECAST = PUBLIC_DATA_DIR / "weather" / "ulanqab_14d_forecast.json"
+_DE_PRICE = PUBLIC_DATA_DIR / "prices" / "energy_charts_DE-LU_dayahead_price_2025.json"
+
+WORKLOAD_FILES: dict[str, tuple[str, str]] = {
+    "alibaba_1": ("workload/Alibaba_CPU_Data_Hourly_1.csv", "阿里生产集群CPU轨迹(样本1)"),
+    "alibaba_2": ("workload/Alibaba_CPU_Data_Hourly_2.csv", "阿里生产集群CPU轨迹(样本2)"),
+    "google": ("workload/GoogleCluster_CPU_Data_Hourly_1.csv", "Google Borg集群CPU轨迹"),
+}
+
+# 风电功率曲线参数（通用变速风机典型值，m/s）
+_WIND_CUT_IN = 3.0
+_WIND_RATED = 12.0
+_WIND_CUT_OUT = 25.0
+_PV_DERATE = 0.85  # 系统效率（逆变/线损/温升/灰尘综合）
+
+
+class PublicDataMissingError(FileNotFoundError):
+    """Raised when a public dataset file is absent from the project."""
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        raise PublicDataMissingError(
+            f"公开数据文件缺失：{path.name}（见 public_data/00_README.md）"
+        )
+    with path.open(encoding="utf-8") as f:
+        data: dict[str, Any] = json.load(f)
+    return data
+
+
+def manifest() -> dict[str, Any]:
+    """Inventory of public datasets: availability + selectable ranges."""
+    weather_ok = _WEATHER_ARCHIVE.exists()
+    forecast_ok = _WEATHER_FORECAST.exists()
+    de_ok = _DE_PRICE.exists()
+    workloads: dict[str, dict[str, Any]] = {}
+    for key, (rel, label) in WORKLOAD_FILES.items():
+        path = PUBLIC_DATA_DIR / rel
+        days = 0
+        if path.exists():
+            with path.open(encoding="utf-8", newline="") as f:
+                rows = max(sum(1 for _ in f) - 1, 0)
+            days = rows // 24
+        workloads[key] = {"label": label, "available": path.exists(), "days": days}
+    de_dates = 0
+    if de_ok:
+        payload = _load_json(_DE_PRICE)
+        stamps = payload.get("unix_seconds", [])
+        days_set = {datetime.fromtimestamp(s, tz=UTC).strftime("%Y-%m-%d") for s in stamps}
+        de_dates = len(days_set)
+    return {
+        "weather_archive_available": weather_ok,
+        "weather_date_range": ["2025-01-01", "2025-12-31"] if weather_ok else [],
+        "weather_forecast_available": forecast_ok,
+        "workloads": workloads,
+        "de_price_available": de_ok,
+        "de_price_days": de_dates,
+        "note": "公开数据仅用于算法开发与验证，不代表企业实测；国外电价不得用于国内收益结论。",
+    }
+
+
+def green_curve(
+    date: str,
+    pv_mw: float = 60.0,
+    wind_mw: float = 120.0,
+    local_load_mw: float = 200.0,
+) -> dict[str, Any]:
+    """Convert one day of Ulanqab weather into a 24h renewable/green-share curve.
+
+    Physical simplifications (declared in ``assumptions``):
+      * PV per MW installed = GHI/1000 * derate (W/m² -> 标况折算)；
+      * wind follows a cubic curve between cut-in and rated speed, 0 above cut-out；
+      * green share = 风光合计出力 / 本地负荷，裁剪到 [0,1]。
+    """
+    if pv_mw < 0 or wind_mw < 0 or local_load_mw <= 0:
+        raise ValueError("装机容量不能为负、本地负荷必须为正")
+    payload = _load_json(_WEATHER_ARCHIVE)
+    hourly = payload["hourly"]
+    times: list[str] = hourly["time"]
+    ghi = hourly["shortwave_radiation"]
+    wind_speed = hourly["wind_speed_100m"]
+    idx = [i for i, t in enumerate(times) if t.startswith(date)]
+    if len(idx) != 24:
+        raise ValueError(
+            f"日期 {date} 在气象档案中应取到 24 小时，实际 {len(idx)}（范围 2025-01-01~2025-12-31）"
+        )
+
+    def wind_unit(v: float) -> float:
+        if v < _WIND_CUT_IN or v >= _WIND_CUT_OUT:
+            return 0.0
+        if v >= _WIND_RATED:
+            return 1.0
+        ratio = (v - _WIND_CUT_IN) / (_WIND_RATED - _WIND_CUT_IN)
+        return min(max(ratio**3, 0.0), 1.0)
+
+    pv_out, wind_out, renewable, share, ghi_day, wind_day = [], [], [], [], [], []
+    for i in idx:
+        pv_unit = min(max((ghi[i] / 1000.0) * _PV_DERATE, 0.0), 1.0)
+        pv_mw_h = round(pv_mw * pv_unit, 3)
+        w_mw_h = round(wind_mw * wind_unit(float(wind_speed[i])), 3)
+        ren = round(pv_mw_h + w_mw_h, 3)
+        pv_out.append(pv_mw_h)
+        wind_out.append(w_mw_h)
+        renewable.append(ren)
+        share.append(round(min(ren / local_load_mw, 1.0), 4))
+        ghi_day.append(round(float(ghi[i]), 2))
+        wind_day.append(round(float(wind_speed[i]), 2))
+    avg = round(100 * sum(share) / 24, 2)
+    return {
+        "date": date,
+        "site": "乌兰察布(41.02N,113.11E)",
+        "hours": [f"{h:02d}:00" for h in range(24)],
+        "ghi_w_m2": ghi_day,
+        "wind_speed_100m": wind_day,
+        "pv_mw": pv_out,
+        "wind_mw": wind_out,
+        "renewable_mw": renewable,
+        "green_ratio": share,
+        "avg_green_share_pct": avg,
+        "params": {"pv_mw": pv_mw, "wind_mw": wind_mw, "local_load_mw": local_load_mw},
+        "assumptions": (
+            f"光伏 {pv_mw}MW（综合效率 {_PV_DERATE}）、风电 {wind_mw}MW（切入 {_WIND_CUT_IN}/"
+            f"额定 {_WIND_RATED}/切出 {_WIND_CUT_OUT}m/s）、本地负荷 {local_load_mw}MW 均为演示"
+            "假设参数，可按实际装机修改；气象为 Open-Meteo 再分析历史值。"
+        ),
+    }
+
+
+def workload_day(
+    source: str = "alibaba_1", day_index: int = 0, cluster_it_mw: float = 100.0
+) -> dict[str, Any]:
+    """Slice 24h from a real cluster CPU trace and scale to an IT load curve."""
+    if source not in WORKLOAD_FILES:
+        raise KeyError(f"未知任务轨迹来源：{source}")
+    if cluster_it_mw <= 0:
+        raise ValueError("集群 IT 功率必须为正")
+    rel, label = WORKLOAD_FILES[source]
+    path = PUBLIC_DATA_DIR / rel
+    if not path.exists():
+        raise PublicDataMissingError(f"公开数据文件缺失：{rel}")
+    factors: list[float] = []
+    with path.open(encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        next(reader, None)  # header: ,cpu_load
+        for row in reader:
+            if len(row) >= 2 and row[1].strip():
+                factors.append(float(row[1]))
+    total_days = len(factors) // 24
+    if not 0 <= day_index < total_days:
+        raise ValueError(f"day_index 超出范围：0~{total_days - 1}")
+    day_factors = factors[day_index * 24 : day_index * 24 + 24]
+    total_mw = [round(cluster_it_mw * f, 4) for f in day_factors]
+    records = [{"timestamp": f"{h:02d}:00", "total_mw": total_mw[h]} for h in range(24)]
+    return {
+        "source_key": source,
+        "source_label": label,
+        "day_index": day_index,
+        "total_days": total_days,
+        "cluster_it_mw": cluster_it_mw,
+        "hours": [f"{h:02d}:00" for h in range(24)],
+        "cpu_load_factor": [round(f, 4) for f in day_factors],
+        "total_mw": total_mw,
+        "records_for_registry": records,
+        "assumptions": (
+            f"把真实集群 CPU 利用率按 {cluster_it_mw}MW 满载 IT 功率线性折算为机房总负荷；"
+            "未给 IT 分项时优化器按 80% 刚性/20% 柔性拆分。"
+        ),
+    }
+
+
+def de_price_day(date_utc: str, eur_to_cny: float = 7.8) -> dict[str, Any]:
+    """24h German day-ahead price for a UTC date (hourly mean if 15-min rows)."""
+    if eur_to_cny <= 0:
+        raise ValueError("汇率必须为正")
+    payload = _load_json(_DE_PRICE)
+    stamps: list[int] = payload["unix_seconds"]
+    prices: list[float | None] = payload["price"]
+    buckets: dict[int, list[float]] = {}
+    for stamp, price in zip(stamps, prices, strict=True):
+        dt = datetime.fromtimestamp(stamp, tz=UTC)
+        day = dt.strftime("%Y-%m-%d")
+        if day != date_utc or price is None:
+            continue
+        buckets.setdefault(dt.hour, []).append(float(price))
+    if len(buckets) != 24:
+        avail = sorted({datetime.fromtimestamp(s, tz=UTC).strftime("%Y-%m-%d") for s in stamps})
+        raise ValueError(
+            f"日期 {date_utc} 应有 24 小时，实际 {len(buckets)}；可选范围 {avail[0]}~{avail[-1]}"
+        )
+    eur_mwh = [round(sum(buckets[h]) / len(buckets[h]), 3) for h in range(24)]
+    yuan_kwh = [round(p * eur_to_cny / 1000.0, 6) for p in eur_mwh]
+    negative_hours = [h for h, p in enumerate(eur_mwh) if p < 0]
+    return {
+        "date_utc": date_utc,
+        "hours": [f"{h:02d}:00" for h in range(24)],
+        "price_eur_mwh": eur_mwh,
+        "price_yuan_kwh": yuan_kwh,
+        "negative_hours": negative_hours,
+        "eur_to_cny": eur_to_cny,
+        "assumptions": (
+            f"按 1 欧元={eur_to_cny} 元换算，仅用于验证优化器对负电价/尖峰的处理；"
+            "德国市场结构与国内不同，禁止用于国内收益结论。"
+        ),
+    }

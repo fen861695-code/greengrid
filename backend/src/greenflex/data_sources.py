@@ -69,6 +69,8 @@ class DomainStatus:
     updated_at: str | None = None
     source_file: str | None = None
     note: str | None = None
+    # Provenance when live: "enterprise" (CSV upload) or "public" (open dataset)
+    source: str | None = None
 
 
 class DataSourceRegistry:
@@ -82,9 +84,19 @@ class DataSourceRegistry:
         self._datasets: dict[str, list[dict[str, Any]]] = {d.key: [] for d in DOMAINS}
 
     def mark_imported(
-        self, domain: str, records: list[dict[str, Any]], source_file: str, updated_at: str
+        self,
+        domain: str,
+        records: list[dict[str, Any]],
+        source_file: str,
+        updated_at: str,
+        source: str = "enterprise",
+        note: str | None = None,
     ) -> None:
-        """Record a successfully imported dataset."""
+        """Record a successfully imported dataset.
+
+        source="enterprise": operator CSV upload; source="public": bundled open
+        dataset loaded through the public-data/tariff adapters.
+        """
         if domain not in DOMAIN_KEYS:
             raise KeyError(f"unknown data domain: {domain}")
         with self._lock:
@@ -94,7 +106,10 @@ class DataSourceRegistry:
             status.rows = len(records)
             status.updated_at = updated_at
             status.source_file = source_file
-            status.note = "已导入真实数据"
+            status.source = source
+            status.note = note or (
+                "已导入企业真实数据" if source == "enterprise" else "已载入公开数据"
+            )
 
     def reset_domain(self, domain: str) -> None:
         """Drop imported data for one domain (back to simulation)."""
@@ -107,6 +122,7 @@ class DataSourceRegistry:
             status.rows = 0
             status.updated_at = None
             status.source_file = None
+            status.source = None
             status.note = None
 
     def get_dataset(self, domain: str) -> list[dict[str, Any]]:

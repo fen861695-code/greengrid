@@ -248,9 +248,24 @@ def _input_from_imports(green_weight: float, peak_headroom: float) -> tuple[Opti
     ), "live"
 
 
-def run_day_ahead(green_weight: float = 0.05, peak_headroom: float = 0.0) -> dict[str, Any]:
+def run_day_ahead(
+    green_weight: float = 0.05,
+    peak_headroom: float = 0.0,
+    green_override: list[float] | None = None,
+) -> dict[str, Any]:
     """High-level entry used by the API: picks imported data or the sample."""
     opt, source = _input_from_imports(green_weight, peak_headroom)
+    if green_override is not None and len(green_override) == len(opt.prices):
+        opt = OptimizationInput(
+            prices=opt.prices,
+            rigid_mw=opt.rigid_mw,
+            baseline_flex_mw=opt.baseline_flex_mw,
+            green_ratio=[float(x) for x in green_override],
+            period_minutes=opt.period_minutes,
+            green_weight=opt.green_weight,
+            peak_headroom=opt.peak_headroom,
+            labels=opt.labels,
+        )
     result = optimize_day_ahead(opt)
     result["source"] = source
     return result

@@ -101,7 +101,8 @@ export type DataSourceStatus = {
   simulated_count: number
   domains: Array<{
     key: string; label: string; mode: 'live' | 'simulated'
-    rows: number; updated_at: string | null; source_file: string | null; note: string | null
+    rows: number; updated_at: string | null; source_file: string | null
+    note: string | null; source: 'enterprise' | 'public' | null
   }>
   domain_specs: Array<{ key: string; label: string; description: string; required_columns: string[] }>
 }
@@ -136,6 +137,49 @@ export type WorkloadFlex = {
   assumption: string
 }
 
+export type TariffOption = {
+  key: string; label: string; two_part: boolean
+  flat_yuan_kwh: number; peak_april_yuan_kwh: number; valley_april_yuan_kwh: number
+  demand_price_yuan_kw_month: number | null
+  capacity_price_yuan_kva_month: number | null
+}
+
+export type TariffOptions = {
+  region: string; default_voltage: string
+  options: TariffOption[]; season_rule: string
+}
+
+export type TariffCurve = {
+  region: string; source: string; season: string
+  voltage_key: string; voltage_label: string; points: number
+  labels: string[]; levels: string[]; level_labels_zh: string[]
+  price_yuan_kwh: number[]; price_yuan_mwh: number[]
+  level_slot_counts: Record<string, number>
+  april_table_crosscheck_ok: boolean; capacity_note: string; assumption: string
+}
+
+export type PublicManifest = {
+  weather_archive_available: boolean; weather_date_range: string[]
+  weather_forecast_available: boolean
+  workloads: Record<string, { label: string; available: boolean; days: number }>
+  de_price_available: boolean; de_price_days: number; note: string
+}
+
+export type GreenCurve = {
+  date: string; site: string; hours: string[]
+  ghi_w_m2: number[]; wind_speed_100m: number[]
+  pv_mw: number[]; wind_mw: number[]; renewable_mw: number[]
+  green_ratio: number[]; avg_green_share_pct: number
+  params: { pv_mw: number; wind_mw: number; local_load_mw: number }
+  assumptions: string
+}
+
+export type PublicWorkloadDay = {
+  source_key: string; source_label: string; day_index: number; total_days: number
+  cluster_it_mw: number; hours: string[]; cpu_load_factor: number[]; total_mw: number[]
+  assumptions: string
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -148,8 +192,21 @@ export const electricityApi = {
   workbench: () => get<WorkbenchData>('/workbench'),
   dataSources: () => get<DataSourceStatus>('/data-sources'),
   resetDomain: (domain: string) => post<DataSourceStatus>(`/data-sources/reset/${domain}`),
-  optimize: () => post<OptimizeResult>('/coordination/optimize', {}),
+  optimize: (greenCurve?: number[]) =>
+    post<OptimizeResult>('/coordination/optimize', greenCurve ? { green_curve: greenCurve } : {}),
   workload: () => get<WorkloadFlex>('/coordination/workload'),
+  tariffOptions: () => get<TariffOptions>('/domestic-tariff/options'),
+  applyTariff: (voltage: string, month: number, points = 24) =>
+    post<{ ok: boolean; curve: TariffCurve; status: DataSourceStatus }>(
+      '/domestic-tariff/apply', { voltage, month, points }),
+  publicManifest: () => get<PublicManifest>('/public-data/manifest'),
+  greenCurve: (date: string, pvMw: number, windMw: number, loadMw: number) =>
+    get<GreenCurve>(
+      `/public-data/green-curve?date=${date}&pv_mw=${pvMw}&wind_mw=${windMw}&load_mw=${loadMw}`),
+  applyPublicWorkload: (source: string, dayIndex: number, clusterMw: number) =>
+    post<{ ok: boolean; day: PublicWorkloadDay; status: DataSourceStatus }>(
+      '/public-data/workload-apply',
+      { source, day_index: dayIndex, cluster_it_mw: clusterMw }),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

@@ -1,7 +1,7 @@
 # GreenGrid 项目记忆文档
 
 > 新会话/新窗口读取本文档即可快速恢复项目上下文。代码现状一律以 `D:\GreenGrid` 实际文件为准。
-> 最后更新：2026-09-05
+> 最后更新：2026-09-07
 
 ---
 
@@ -43,9 +43,11 @@
 | `electricity.py` | 九大电力交易模块数据 + 7 个飞书智能体（静态模拟数据，长数据行，E501 已 per-file ignore） |
 | `feishu_live.py` | **真实飞书 Aily 桥接**：lark-cli 群内 @机器人→轮询话题线程取真实回答；跳过 Working/Completed 进度条消息；失败自动回退 electricity 离线话术 |
 | `data_sources.py` | **第一批**：三数据域（负荷/电价/任务）live/simulated 状态注册表，进程内单例 registry，导入数据只存内存 |
+| `domestic_tariff.py` | **第二批1**：蒙西工商业峰谷电价规则引擎（7电压等级/大小风季/尖峰深谷/24·96点，4月官方表交叉校验） |
+| `public_data.py` | **第二批1**：本地公开数据加载器（乌兰察布气象→绿电曲线、阿里/Google轨迹回放、德国电价验证用），运行时不联网 |
 | `data_import.py` | **第一批**：零依赖 CSV 导入器，中英文表头别名、坏行跳过、模板常量 TEMPLATES |
 | `workload_model.py` | **第一批**：任务四分类（刚性/短时可推迟/长时连续/长时可中断）+ 柔性画像汇总 |
-| `scheduler.py` | **第一批**：日前优化 v1，可解释贪心时移（绿电加权打分、不超原峰、柔性电量守恒），导入数据优先否则内置样例 |
+| `scheduler.py` | **第一批**：日前优化 v1，可解释贪心时移（绿电加权打分、不超原峰、柔性电量守恒），导入数据优先否则内置样例 |；**第二批1** run_day_ahead 增 green_override 外部绿电曲线入参
 | `catalog.py` | 35 模型目录（15 本地 + 20 云；enabled=10 本地 + 20 云） |
 | `energy_estimator.py` | L1-L5 五级能耗估算 |
 | `concierge/` | LLM function-calling 智能管家（agent/llm_client/tools/memory/router/schemas） |
@@ -80,6 +82,7 @@ npm run build                 # tsc -b && vite build，产物 dist 由后端托�
 - ruff 配置在 `backend/pyproject.toml`：ignore RUF002/RUF003（中文标点误报）；tests/scripts 有 per-file-ignores；electricity.py 忽略 E501（静态长数据行）
 - coverage 门禁已绿（81.82% ≥ fail_under=80，2026-09-05）：外部适配层 carbon_providers/carbon_intensity_service/cloud_provider/seed 从**离线门禁分母 omit**（需真实网络/云 Key，属真实环境集成测试），并为 task_classifier/simulated_provider/runtime_settings/gpu_calibrator/energy_estimator/concierge memory/hybrid 补 100 个单元测试；v2 模块覆盖率 ai_act 99%、rl_router 94%、c2pa 91%
 - **第一批算电协同改造完成（2026-09-06）**：新增 data_sources/data_import/workload_model/scheduler 四模块 + tests/test_coordination_unit.py（19 例）；routes 新增 6 个 /electricity 端点（data-sources、reset、template、import、coordination/optimize、coordination/workload）；前端 ElectricityPage 加"协同优化"Tab 与全局真实/模拟徽标；docs/数据模板/ 三份 CSV 模板+填表说明；全过程见 docs/改造记录.md。关键约束：导入只存内存、优化默认不超原峰（peak_headroom=0）、零新依赖（CSV 标准库、贪心不用 scipy）。门禁 402 passed/82.25%。
+- **第二批第1项完成（2026-09-07）**：domestic_tariff/public_data 两新模块 + data_sources 增 source 三态来源（enterprise/public）+ scheduler 增 green_override + routes 增 8 端点；前端协同优化页增'一键载入公开数据'卡（蒙西电价/乌兰察布绿电/集群负荷回放），徽标三态化（○模拟/◐公开/●企业）；tests/test_batch2_open_data.py 18 例（注意旧 test_public_data.py 是 Ember/GPU 数据集测试 57 例，勿覆盖）；全量 421 passed、82.55%；浏览器实测公开电价+负荷日省 31,934 元(7.32%)、叠加绿电曲线消纳 42.92%→45.65%；public_data/ 21 文件约6MB；第二批剩余 2-12 项见 docs/改造记录.md
 - **真实飞书桥接已接通（2026-09-05）**：backend/.env 配 FEISHU_CHAT_ID + 7 个 FEISHU_AGENT_OPENIDS（群「ai数据中心团队」，.env 不入库）；开关 GREENFLEX_FEISHU_LIVE_ENABLED；新增 GET /electricity/feishu/status；ask 响应带 source=live/simulated、latency_ms；实测能效/绿电/政策三个智能体真实应答 15-26s；注意 Aily 线程里先有 Working/Completed 进度消息要跳过；thread_id 在首条回复出现后才挂到根消息上，故发现线程与取回复合并为一个轮询循环
 
 ---

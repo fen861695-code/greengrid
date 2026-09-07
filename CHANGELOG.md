@@ -6,6 +6,8 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 
 ### Added
 
+- **Batch-2 item 1 (domestic tariff + public-data ingestion)**: Inner-Mongolia western grid TOU tariff rule engine (`domestic_tariff.py`, 7 voltage levels, windy/calm seasons, jianfeng/shengu, 24/96-point curves, April official table cross-check) and a local public-data loader (`public_data.py`: Ulanqab weather-to-renewable curve, Alibaba/Google cluster workload replay, German day-ahead price for algorithm validation only). Registry records now carry provenance (enterprise/public) surfaced as three-state badges (simulated/public/enterprise); day-ahead scheduler accepts an external green-curve override; 8 new API endpoints and a one-click public-data card on the coordination tab. Tests: 421 passed, 82.55% coverage.
+
 - **Batch-1 compute-power coordination landing upgrade**: live/simulated data-source registry with global status badge, zero-dependency CSV importer (Chinese/English headers) for load/price/workload domains, standard CSV data templates for enterprise handover, workload flexibility classification (rigid / short-deferrable / long-continuous / long-interruptible), explainable day-ahead greedy scheduler (green-aware, no-new-peak guarantee, energy conservation), and a "协同优化" tab with before/after comparison chart.
 - Architecture, security, provenance, and rollback baseline.
 - Responsive user workspace, preview comparison, batch upload, orders, GreenBill, and Token Passport.

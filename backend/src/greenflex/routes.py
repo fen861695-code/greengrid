@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from greenflex import electricity
+from greenflex import domestic_tariff, electricity, public_data
 from greenflex.ai_act_compliance import (
     GreenFlexComplianceInfo,
     generate_compliance_report,
@@ -552,6 +552,7 @@ async def import_csv(
 class _OptimizeRequest(BaseModel):
     green_weight: float = 0.05
     peak_headroom: float = 0.0
+    green_curve: list[float] | None = None
 
 
 @router.post("/electricity/coordination/optimize")
@@ -559,7 +560,12 @@ async def coordination_optimize(req: _OptimizeRequest | None = None) -> dict[str
     """Day-ahead flexible-load optimization on imported data or the sample."""
     green_weight = req.green_weight if req else 0.05
     peak_headroom = req.peak_headroom if req else 0.15
-    return run_day_ahead(green_weight=green_weight, peak_headroom=peak_headroom)
+    green_curve = req.green_curve if req else None
+    return run_day_ahead(
+        green_weight=green_weight,
+        peak_headroom=peak_headroom,
+        green_override=green_curve,
+    )
 
 
 @router.get("/electricity/coordination/workload")
@@ -569,6 +575,162 @@ async def coordination_workload() -> dict[str, Any]:
     assessment = assess_portfolio(tasks)
     assessment["source"] = "live" if tasks else "simulated"
     return assessment
+
+
+# ---------------------------------------------------------------------------
+# Batch-2 task 1: domestic TOU tariff + bundled public dataset adapters
+# ---------------------------------------------------------------------------
+
+
+@router.get("/electricity/domestic-tariff/options")
+async def domestic_tariff_options() -> dict[str, Any]:
+    """Voltage levels and season rules for the Mengxi TOU tariff selector."""
+    return {
+        "region": "蒙西电网（乌兰察布适用）",
+        "default_voltage": domestic_tariff.DEFAULT_VOLTAGE_KEY,
+        "options": domestic_tariff.tariff_options(),
+        "season_rule": (
+            "大风季1-5/9-12月（峰+68%、谷-52%）；小风季6-8月（峰+54%、谷-56%），"
+            "另设尖峰19-21点、深谷13-15点"
+        ),
+    }
+
+
+@router.get("/electricity/domestic-tariff/curve")
+async def domestic_tariff_curve(
+    voltage: str = domestic_tariff.DEFAULT_VOLTAGE_KEY,
+    month: int = Query(4, ge=1, le=12),
+    points: int = Query(24, ge=24, le=96),
+) -> dict[str, Any]:
+    """Preview the TOU price curve without touching the registry."""
+    try:
+        return domestic_tariff.tariff_curve(voltage, month, points)
+    except KeyError as exc:
+        raise DomainError("unknown_voltage", str(exc), 404) from exc
+    except ValueError as exc:
+        raise DomainError("bad_tariff_params", str(exc), 422) from exc
+
+
+class _TariffApplyRequest(BaseModel):
+    voltage: str = domestic_tariff.DEFAULT_VOLTAGE_KEY
+    month: int = 4
+    points: int = 24
+
+
+@router.post("/electricity/domestic-tariff/apply")
+async def domestic_tariff_apply(req: _TariffApplyRequest) -> dict[str, Any]:
+    """Load the Mengxi TOU curve into the price_curve domain (public source)."""
+    try:
+        curve = cast(
+            dict[str, Any], domestic_tariff.tariff_curve(req.voltage, req.month, req.points)
+        )
+    except KeyError as exc:
+        raise DomainError("unknown_voltage", str(exc), 404) from exc
+    except ValueError as exc:
+        raise DomainError("bad_tariff_params", str(exc), 422) from exc
+    records = [
+        {
+            "timestamp": curve["labels"][t],
+            "price_yuan_kwh": curve["price_yuan_kwh"][t],
+            "tou_level": curve["levels"][t],
+        }
+        for t in range(int(curve["points"]))
+    ]
+    registry.mark_imported(
+        "price_curve",
+        records,
+        source_file=f"蒙西峰谷电价·{curve['voltage_label']}·{req.month}月",
+        updated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        source="public",
+        note=f"公开分时电价（{curve['season']}），非企业结算价",
+    )
+    return {"ok": True, "curve": curve, "status": registry.snapshot()}
+
+
+@router.get("/electricity/public-data/manifest")
+async def public_data_manifest() -> dict[str, Any]:
+    """Availability and selectable ranges of every bundled public dataset."""
+    return public_data.manifest()
+
+
+@router.get("/electricity/public-data/green-curve")
+async def public_green_curve(
+    date: str,
+    pv_mw: float = Query(60.0, gt=0),
+    wind_mw: float = Query(120.0, gt=0),
+    load_mw: float = Query(200.0, gt=0),
+) -> dict[str, Any]:
+    try:
+        return public_data.green_curve(date, pv_mw, wind_mw, load_mw)
+    except (ValueError, KeyError) as exc:
+        raise DomainError("bad_green_params", str(exc), 422) from exc
+
+
+class _PublicWorkloadRequest(BaseModel):
+    source: str = "alibaba_1"
+    day_index: int = 0
+    cluster_it_mw: float = 100.0
+
+
+@router.post("/electricity/public-data/workload-apply")
+async def public_workload_apply(req: _PublicWorkloadRequest) -> dict[str, Any]:
+    """Load one day of a real cluster trace into the load_curve domain."""
+    try:
+        day = public_data.workload_day(req.source, req.day_index, req.cluster_it_mw)
+    except (ValueError, KeyError) as exc:
+        raise DomainError("bad_workload_params", str(exc), 422) from exc
+    registry.mark_imported(
+        "load_curve",
+        day["records_for_registry"],
+        source_file=f"公开集群轨迹·{day['source_label']}·第{req.day_index + 1}天",
+        updated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        source="public",
+        note="真实集群CPU轨迹按假设满载功率折算，非企业实测",
+    )
+    return {
+        "ok": True,
+        "day": {k: v for k, v in day.items() if k != "records_for_registry"},
+        "status": registry.snapshot(),
+    }
+
+
+@router.get("/electricity/public-data/de-price")
+async def public_de_price(
+    date: str,
+    eur_to_cny: float = Query(7.8, gt=0),
+) -> dict[str, Any]:
+    """Preview one German day-ahead price day (algorithm validation only)."""
+    try:
+        return public_data.de_price_day(date, eur_to_cny)
+    except (ValueError, KeyError) as exc:
+        raise DomainError("bad_price_params", str(exc), 422) from exc
+
+
+class _DePriceApplyRequest(BaseModel):
+    date: str
+    eur_to_cny: float = 7.8
+
+
+@router.post("/electricity/public-data/de-price-apply")
+async def public_de_price_apply(req: _DePriceApplyRequest) -> dict[str, Any]:
+    """Load a German price day into price_curve (clearly labelled public/foreign)."""
+    try:
+        day = public_data.de_price_day(req.date, req.eur_to_cny)
+    except (ValueError, KeyError) as exc:
+        raise DomainError("bad_price_params", str(exc), 422) from exc
+    records = [
+        {"timestamp": day["hours"][t], "price_yuan_kwh": day["price_yuan_kwh"][t]}
+        for t in range(24)
+    ]
+    registry.mark_imported(
+        "price_curve",
+        records,
+        source_file=f"德国日前电价·{req.date}（算法验证）",
+        updated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        source="public",
+        note="国外公开市场数据，仅用于算法极端场景验证",
+    )
+    return {"ok": True, "day": day, "status": registry.snapshot()}
 
 
 def _route_question(question: str) -> str:

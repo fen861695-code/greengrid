@@ -10,12 +10,13 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend,
   Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 
 import { PageHeader } from '../components/PageHeader'
 import {
   electricityApi, templateUrl,
-  type DataSourceStatus, type ImportOutcome, type OptimizeResult, type WorkloadFlex,
+  type DataSourceStatus, type GreenCurve, type ImportOutcome,
+  type OptimizeResult, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -678,7 +679,7 @@ function FeishuTab() {
             <button
               key={a.key}
               className={`el-agent-card ${activeAgent === a.key ? 'active' : ''}`}
-              style={{ '--agent-color': a.color } as React.CSSProperties}
+              style={{ '--agent-color': a.color } as CSSProperties}
               onClick={() => { setActiveAgent(a.key); sendQuestion('你好，请介绍一下你的职责', a.key) }}
             >
               <span className="el-agent-icon">{a.icon}</span>
@@ -749,16 +750,32 @@ const DOMAIN_LABEL: Record<string, string> = {
   workload: '算力任务清单',
 }
 
-function ModeBadge({ mode }: { mode: 'live' | 'simulated' }) {
+type Provenance = 'enterprise' | 'public' | null | undefined
+
+function ModeBadge({ mode, source }: {
+  mode: 'live' | 'simulated'; source?: Provenance
+}) {
+  const isPublic = mode === 'live' && source === 'public'
+  const color = mode === 'simulated' ? '#92400e' : isPublic ? '#075985' : '#15803d'
+  const bg = mode === 'simulated'
+    ? 'rgba(245,158,11,0.14)'
+    : isPublic ? 'rgba(14,165,233,0.14)' : 'rgba(34,197,94,0.12)'
+  const text = mode === 'simulated' ? '○ 模拟数据' : isPublic ? '◐ 公开数据' : '● 企业真实'
   return (
     <span style={{
       fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 999, whiteSpace: 'nowrap',
-      color: mode === 'live' ? '#15803d' : '#92400e',
-      background: mode === 'live' ? 'rgba(34,197,94,0.12)' : 'rgba(245,158,11,0.14)',
+      color, background: bg,
     }}>
-      {mode === 'live' ? '● 真实数据' : '○ 模拟数据'}
+      {text}
     </span>
   )
+}
+
+function overallProvenance(status?: DataSourceStatus): Provenance {
+  if (!status) return undefined
+  const live = status.domains.filter(d => d.mode === 'live')
+  if (live.length === 0) return undefined
+  return live.every(d => d.source === 'public') ? 'public' : 'enterprise'
 }
 
 function DataSourceStrip({ status, onReset }: {
@@ -768,7 +785,9 @@ function DataSourceStrip({ status, onReset }: {
   return (
     <Card>
       <h3><Upload size={16} /> 数据源状态（真实 / 模拟双模式）
-        <span style={{ marginLeft: 10 }}><ModeBadge mode={status.overall} /></span>
+        <span style={{ marginLeft: 10 }}>
+          <ModeBadge mode={status.overall} source={overallProvenance(status)} />
+        </span>
         <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--muted)' }}>
           真实 {status.live_count} 项 · 模拟 {status.simulated_count} 项
         </span>
@@ -779,7 +798,7 @@ function DataSourceStrip({ status, onReset }: {
             <div className="el-schedule-head">
               <b>{d.label}</b>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <ModeBadge mode={d.mode} />
+                <ModeBadge mode={d.mode} source={d.source} />
                 {d.mode === 'live' && (
                   <button className="el-quick-btn" style={{ padding: '2px 8px' }}
                     onClick={() => onReset(d.key)} title="清除导入的数据，恢复模拟">
@@ -790,8 +809,8 @@ function DataSourceStrip({ status, onReset }: {
             </div>
             <p>
               {d.mode === 'live'
-                ? `已导入 ${d.rows} 行 · 来源文件：${d.source_file ?? '-'} · 时间：${d.updated_at ?? '-'}`
-                : '尚未导入，当前使用内置模拟数据；上传 CSV 后自动切换为真实数据'}
+                ? `已载入 ${d.rows} 行 · ${d.source_file ?? '-'}${d.note ? `（${d.note}）` : ''} · ${d.updated_at ?? '-'}`
+                : '尚未载入，当前使用内置模拟数据；可一键载入公开数据或上传企业 CSV'}
             </p>
           </div>
         ))}
@@ -845,7 +864,9 @@ function ImportRow({ domain, onUploaded }: {
   )
 }
 
-function WorkloadFlexCard({ data }: { data?: WorkloadFlex }) {
+function WorkloadFlexCard({ data, provenance }: {
+  data?: WorkloadFlex; provenance?: Provenance
+}) {
   if (!data) return null
   const colors: Record<string, string> = {
     rigid: '#94a3b8', deferrable_short: '#00d4ff',
@@ -853,7 +874,9 @@ function WorkloadFlexCard({ data }: { data?: WorkloadFlex }) {
   }
   return (
     <Card>
-      <h3><Battery size={16} /> 算力任务柔性画像 <ModeBadge mode={data.source} /></h3>
+      <h3><Battery size={16} /> 算力任务柔性画像{' '}
+        <ModeBadge mode={data.source} source={provenance} />
+      </h3>
       <div className="el-stat-grid">
         <StatCard icon={Zap} label="任务总功率" value={`${fmt(data.total_mw, 2)} MW`} color="#00d4ff" />
         <StatCard icon={TrendingDown} label="可错峰功率" value={`${fmt(data.flexible_mw, 2)} MW`}
@@ -881,6 +904,156 @@ function WorkloadFlexCard({ data }: { data?: WorkloadFlex }) {
   )
 }
 
+const numberInput: CSSProperties = {
+  width: 64, background: '#0f172a', border: '1px solid #334155', borderRadius: 6,
+  color: '#e2e8f0', padding: '3px 6px', fontSize: 12,
+}
+
+function PublicDataCard({ onApplied, onGreen }: {
+  onApplied: () => void
+  onGreen: (curve: GreenCurve | null) => void
+}) {
+  const { data: manifest } = useQuery({
+    queryKey: ['el-public-manifest'], queryFn: electricityApi.publicManifest,
+  })
+  const { data: tariffOpts } = useQuery({
+    queryKey: ['el-tariff-opts'], queryFn: electricityApi.tariffOptions,
+  })
+  const [voltage, setVoltage] = useState('')
+  const [month, setMonth] = useState(4)
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState('')
+  const [greenDate, setGreenDate] = useState('2025-06-21')
+  const [pvMw, setPvMw] = useState(60)
+  const [windMw, setWindMw] = useState(120)
+  const [loadMw, setLoadMw] = useState(200)
+  const [green, setGreen] = useState<GreenCurve | null>(null)
+  const [wlSource, setWlSource] = useState('alibaba_1')
+  const [wlDay, setWlDay] = useState(0)
+  const [wlMw, setWlMw] = useState(100)
+  const effVoltage = voltage || tariffOpts?.default_voltage || 'two_220kv'
+  const wlOptions = manifest ? Object.entries(manifest.workloads) : []
+
+  const wrap = async (key: string, fn: () => Promise<string>) => {
+    setBusy(key); setMsg('')
+    try { setMsg(await fn()); onApplied() } catch (e) {
+      setMsg('操作失败：' + (e instanceof Error ? e.message : ''))
+    }
+    setBusy('')
+  }
+
+  const blockStyle: CSSProperties = {
+    padding: 10, borderRadius: 10, background: 'rgba(14,165,233,0.07)',
+    border: '1px solid rgba(14,165,233,0.25)', display: 'flex',
+    flexDirection: 'column', gap: 8, flex: '1 1 280px',
+  }
+
+  return (
+    <Card>
+      <h3><PlugZap size={16} /> 一键载入公开数据（不需要企业数据、不需要 API Key）</h3>
+      <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 8px' }}>
+        数据来自项目 public_data 本地缓存（蒙西官方峰谷电价表 / 乌兰察布 Open-Meteo 气象 /
+        阿里·Google 真实集群轨迹），载入后徽标显示「◐ 公开数据」，与企业实测数据明确区分。
+      </p>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={blockStyle}>
+          <b style={{ fontSize: 13 }}>① 蒙西真实峰谷电价（国内数据）</b>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
+            电压等级
+            <select value={effVoltage} onChange={e => setVoltage(e.target.value)}
+              style={{ ...numberInput, width: 150 }}>
+              {(tariffOpts?.options ?? []).map(o => (
+                <option key={o.key} value={o.key}>{o.label}</option>
+              ))}
+            </select>
+            月份
+            <input type="number" min={1} max={12} value={month}
+              onChange={e => setMonth(Number(e.target.value))} style={numberInput} />
+            <button className="el-quick-btn" disabled={busy === 'tariff'}
+              onClick={() => wrap('tariff', async () => {
+                const r = await electricityApi.applyTariff(effVoltage, month, 24)
+                const prices = r.curve.price_yuan_kwh
+                return `已载入蒙西${month}月${r.curve.season}电价（${r.curve.voltage_label}）：`
+                  + `峰 ${Math.max(...prices).toFixed(3)}、谷 ${Math.min(...prices).toFixed(3)} 元/kWh`
+              })}>
+              {busy === 'tariff' ? '载入中...' : '载入电价曲线'}
+            </button>
+          </span>
+          <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+            {tariffOpts?.season_rule}
+          </span>
+        </div>
+
+        <div style={blockStyle}>
+          <b style={{ fontSize: 13 }}>② 乌兰察布绿电曲线（风光气象）</b>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
+            日期
+            <input type="date" min="2025-01-01" max="2025-12-31" value={greenDate}
+              onChange={e => setGreenDate(e.target.value)} style={{ ...numberInput, width: 130 }} />
+            光伏MW
+            <input type="number" value={pvMw} min={1}
+              onChange={e => setPvMw(Number(e.target.value))} style={numberInput} />
+            风电MW
+            <input type="number" value={windMw} min={1}
+              onChange={e => setWindMw(Number(e.target.value))} style={numberInput} />
+            负荷MW
+            <input type="number" value={loadMw} min={1}
+              onChange={e => setLoadMw(Number(e.target.value))} style={numberInput} />
+            <button className="el-quick-btn" disabled={busy === 'green'}
+              onClick={() => wrap('green', async () => {
+                const c = await electricityApi.greenCurve(greenDate, pvMw, windMw, loadMw)
+                setGreen(c); onGreen(c)
+                return `乌兰察布 ${greenDate} 日均绿电占比 ${c.avg_green_share_pct}%，已作为优化器绿电输入`
+              })}>
+              {busy === 'green' ? '计算中...' : '生成绿电曲线'}
+            </button>
+            {green && (
+              <button className="el-quick-btn" onClick={() => { setGreen(null); onGreen(null) }}>
+                <RotateCcw size={12} /> 取消绿电
+              </button>
+            )}
+          </span>
+          <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+            {green ? green.assumptions : '历史再分析数据范围 2025-01-01~2025-12-31；装机为可调假设参数。'}
+          </span>
+        </div>
+
+        <div style={blockStyle}>
+          <b style={{ fontSize: 13 }}>③ 真实集群任务负荷回放</b>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
+            轨迹
+            <select value={wlSource} onChange={e => setWlSource(e.target.value)}
+              style={{ ...numberInput, width: 170 }}>
+              {wlOptions.map(([key, w]) => (
+                <option key={key} value={key} disabled={!w.available}>
+                  {w.label}{w.available ? `（${w.days}天）` : '（未下载）'}
+                </option>
+              ))}
+            </select>
+            第几天
+            <input type="number" value={wlDay} min={0}
+              onChange={e => setWlDay(Number(e.target.value))} style={numberInput} />
+            满载MW
+            <input type="number" value={wlMw} min={1}
+              onChange={e => setWlMw(Number(e.target.value))} style={numberInput} />
+            <button className="el-quick-btn" disabled={busy === 'wl'}
+              onClick={() => wrap('wl', async () => {
+                const r = await electricityApi.applyPublicWorkload(wlSource, wlDay, wlMw)
+                return `已回放 ${r.day.source_label} 第${wlDay + 1}天负荷（折算 ${wlMw}MW 满载）`
+              })}>
+              {busy === 'wl' ? '载入中...' : '回放为负荷曲线'}
+            </button>
+          </span>
+          <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+            {manifest?.note}
+          </span>
+        </div>
+      </div>
+      {msg && <p style={{ fontSize: 12, margin: '8px 0 0', color: '#7dd3fc' }}>{msg}</p>}
+    </Card>
+  )
+}
+
 function CoordinationTab() {
   const { data: status, refetch } = useQuery({
     queryKey: ['el-datasources'], queryFn: electricityApi.dataSources,
@@ -890,10 +1063,14 @@ function CoordinationTab() {
   })
   const [result, setResult] = useState<OptimizeResult | null>(null)
   const [running, setRunning] = useState(false)
+  const [greenCurve, setGreenCurve] = useState<GreenCurve | null>(null)
+  const provenance = overallProvenance(status)
 
   const runOptimize = async () => {
     setRunning(true)
-    try { setResult(await electricityApi.optimize()) } finally { setRunning(false) }
+    try {
+      setResult(await electricityApi.optimize(greenCurve?.green_ratio))
+    } finally { setRunning(false) }
   }
   const resetDomain = async (d: string) => {
     await electricityApi.resetDomain(d)
@@ -908,8 +1085,9 @@ function CoordinationTab() {
   return (
     <div className="el-tab">
       <DataSourceStrip status={status} onReset={resetDomain} />
+      <PublicDataCard onApplied={() => refetch()} onGreen={setGreenCurve} />
       <Card>
-        <h3><Upload size={16} /> 导入企业真实数据（CSV）</h3>
+        <h3><Upload size={16} /> 导入企业真实数据（CSV，可选）</h3>
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 6px' }}>
           按模板整理后上传，支持中文表头；数据仅保存在本机内存，重启清空、不外传。Excel 请“另存为 CSV UTF-8”。
         </p>
@@ -918,16 +1096,25 @@ function CoordinationTab() {
         ))}
       </Card>
 
-      <WorkloadFlexCard data={workload} />
+      <WorkloadFlexCard data={workload} provenance={provenance} />
 
       <Card>
         <h3><Zap size={16} /> 日前 96 时段算电协同优化（第一版：规则贪心时移）
-          {result && <span style={{ marginLeft: 10 }}><ModeBadge mode={result.source} /></span>}
+          {result && (
+            <span style={{ marginLeft: 10 }}>
+              <ModeBadge mode={result.source} source={provenance} />
+            </span>
+          )}
         </h3>
         <div style={{ marginBottom: 12 }}>
           <button className="el-quick-btn" disabled={running} onClick={runOptimize}>
             <Zap size={14} /> {running ? '优化计算中...' : '运行日前优化'}
           </button>
+          {greenCurve && (
+            <span style={{ marginLeft: 10, fontSize: 12, color: '#38bdf8' }}>
+              <Leaf size={12} /> 已挂公开绿电曲线（{greenCurve.date}，日均 {greenCurve.avg_green_share_pct}%）
+            </span>
+          )}
           <span style={{ marginLeft: 10, fontSize: 12, color: 'var(--muted)' }}>
             把可错峰任务从高价/高碳时段搬到低价绿电时段，刚性负荷不动、总用电量不变
           </span>
@@ -981,7 +1168,7 @@ export function ElectricityPage() {
           <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             {dsStatus && (
               <span title="在「协同优化」页可上传企业真实 CSV 数据">
-                <ModeBadge mode={dsStatus.overall} />
+                <ModeBadge mode={dsStatus.overall} source={overallProvenance(dsStatus)} />
               </span>
             )}
             <span className="el-provenance">数据基准：2026年8月广东现货市场模拟</span>
