@@ -421,6 +421,36 @@ export type SglsResult = {
   scenario_note: string
 }
 
+export type DrCase = {
+  invitation: Record<string, number | boolean>
+  capability_evaluation: {
+    decision: 'accept' | 'partial' | 'reject'
+    requested_mw: number; available_mw: number; recommend_declared_mw: number
+    duration_hours: number; equivalent_daily_hours: number; duration_feasible: boolean
+    reasons: string[]
+  }
+  declaration: { declared_mw: number; bid_price_yuan_per_mwh: number; duration_hours: number; frozen: boolean; note: string }
+  baseline: { baseline_event_mw: number[]; baseline_event_avg_mw: number; sample_days: number; method: string }
+  dispatch: {
+    window: string; baseline_event_mw: number[]; target_event_mw: number[]; reduction_mw: number
+    per_block: { block: string; response_class: string | null; capacity_mw: number; assigned_mw: number }[]
+    security_load_mw: number; security_respected: boolean
+    safety_review: { verdict: string; checks: unknown[] }
+  }
+  verification_settlement: {
+    stage: string; status: string; data_lineage?: string
+    baseline_event_avg_mw?: number; actual_event_avg_mw?: number; avg_delivered_mw?: number
+    delivered_mwh?: number; declared_mwh?: number; performance_pct?: number; avg_deviation_pct?: number
+    meets_performance_floor?: boolean; deviation_warning?: boolean; reward_yuan?: number | null
+    note?: string
+    hourly?: { baseline_mw: number[]; actual_mw: number[]; delivered_mw: number[]; deviation_pct: number[] }
+    settlement?: { settled: boolean; compensation_price_yuan_per_mwh: number; reward_yuan: number; rule_note: string }
+  }
+  stage_gates: Record<string, string>
+  baseline_lineage?: string
+  policy_refs: string[]
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -477,6 +507,8 @@ export const electricityApi = {
   storageDefaults: () => get<StorageDefaults>('/storage/defaults'),
   storagePlan: (body: Record<string, unknown>) => post<StoragePlan>('/storage/plan', body),
   sglsBalance: (body: Record<string, unknown>) => post<SglsResult>('/sgls/balance', body),
+  drStages: () => get<{ stages: { key: string; name: string; desc: string }[] }>('/dr/stages'),
+  drRun: (body: Record<string, unknown>) => post<DrCase>('/dr/run', body),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

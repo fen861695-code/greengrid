@@ -4,6 +4,12 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 
 ## [Unreleased]
 
+### 第二批第 7 项：VPP/需求响应全链工作台（2026-09-08）
+- 新增 `dr_workflow.py`：邀约→评估→申报→执行→核证→结算六环状态门闭环；复用 capability_profile 与 safety_boundary；无企业实测曲线停在 awaiting_meter_data 不编金额；执行率门槛结算、偏差仅预警。
+- 新增端点 GET /electricity/dr/stages、POST /electricity/dr/run（基线取事件日前 N 日同时段均值，可直传实测）。
+- 前端协同优化页新增 DR 全链卡（六环步骤条、评估结论、资源分解、核证结算三线图）。
+- 新增 tests/test_batch2_dr.py 13 例；后端 534 passed、覆盖率 84.13%；前端 tsc/vitest(10)/build 全绿；实测 5MW/2h/95%执行→响应9.5MWh、补偿2850元。
+
 ### 第二批第 6 项：源网荷储看板（2026-09-08）
 - public_data 新增 renewable_day（按日期/园区/年份取绝对风光出力）。
 - 新增 `microgrid_balance.py`：绿电→储→网优先级时序平衡，两条能量守恒账逐次校验；build_balance + compare_scenarios（S1全部网购/S2自发自用不反送/S3余电规范上网），含绿电占比、自用率、弃电率、网购碳排。

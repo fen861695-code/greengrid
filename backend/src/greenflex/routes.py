@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from greenflex import (
     capability_profile,
     domestic_tariff,
+    dr_workflow,
     electricity,
     forecasting,
     microgrid_balance,
@@ -1030,6 +1031,93 @@ async def sgls_balance(req: _SglsBalanceRequest) -> dict[str, Any]:
         "scenarios": scenarios["scenarios"],
         "scenario_note": scenarios["note"],
     }
+
+
+class _DrRunRequest(BaseModel):
+    start_hour: int = 18
+    end_hour: int = 20
+    requested_mw: float = 5.0
+    fast: bool = False
+    performance_floor_pct: float = 80.0
+    workload_source: str = "google"
+    event_day_index: int = 200
+    baseline_days: int = 5
+    cluster_it_mw: float = 100.0
+    it_mw: float = 100.0
+    declared_mw: float | None = None
+    bid_price_yuan_mwh: float = 300.0
+    history_curves: list[list[float]] | None = None
+    actual_event_mw: list[float] | None = None
+    simulated_delivery_pct: float | None = None
+
+
+@router.get("/electricity/dr/stages")
+async def dr_stages() -> dict[str, Any]:
+    """VPP/需求响应六环节闭环的阶段门说明（供前端做步骤条）。"""
+    return {
+        "stages": [
+            {"key": "invitation", "name": "1 邀约", "desc": "平台下发时段/需求容量/补偿/考核门槛"},
+            {
+                "key": "capability",
+                "name": "2 能力评估",
+                "desc": "对照可调能力画像判断接/部分接/不接",
+            },
+            {"key": "declaration", "name": "3 申报", "desc": "冻结申报容量与报价，事后不可改"},
+            {"key": "dispatch", "name": "4 执行", "desc": "分解到算力/制冷/储能，过安全边界审查门"},
+            {"key": "metering", "name": "5 计量核证", "desc": "响应量=基线-实测，算执行率/偏差"},
+            {"key": "settlement", "name": "6 结算", "desc": "有效响应按响应电量×补偿结算"},
+        ]
+    }
+
+
+@router.post("/electricity/dr/run")
+async def dr_run(req: _DrRunRequest) -> dict[str, Any]:
+    """跑一次需求响应全链；基线默认取事件日前 N 个公开轨迹日同时段均值。"""
+    invitation = {
+        "start_hour": req.start_hour,
+        "end_hour": req.end_hour,
+        "requested_mw": req.requested_mw,
+        "fast": req.fast,
+        "performance_floor_pct": req.performance_floor_pct,
+    }
+    if req.history_curves is not None:
+        history = [[float(x) for x in c] for c in req.history_curves]
+        lineage = "caller_supplied"
+    else:
+        try:
+            if req.baseline_days < 1:
+                raise DomainError("bad_dr_params", "baseline_days 至少为 1", 422)
+            history = [
+                list(
+                    public_data.workload_day(
+                        req.workload_source, req.event_day_index - 1 - k, req.cluster_it_mw
+                    )["total_mw"]
+                )
+                for k in range(req.baseline_days)
+            ]
+            history.reverse()
+            lineage = f"public:{req.workload_source} 事件日前{req.baseline_days}日同时段均值"
+        except public_data.PublicDataMissingError as exc:
+            raise DomainError("public_data_missing", str(exc), 404) from exc
+        except (KeyError, IndexError) as exc:
+            raise DomainError("bad_dr_params", f"事件日/基线日索引越界：{exc}", 422) from exc
+    try:
+        case = dr_workflow.run_dr_case(
+            invitation,
+            history,
+            profile_params={"it_mw": req.it_mw},
+            declared_mw=req.declared_mw,
+            bid_price_yuan_mwh=req.bid_price_yuan_mwh,
+            actual_event_mw=req.actual_event_mw,
+            simulated_delivery_pct=req.simulated_delivery_pct,
+            performance_floor_pct=req.performance_floor_pct,
+        )
+    except dr_workflow.DRWorkflowError as exc:
+        raise DomainError("bad_dr_params", str(exc), 422) from exc
+    except (ValueError, KeyError) as exc:
+        raise DomainError("bad_dr_params", str(exc), 422) from exc
+    case["baseline_lineage"] = lineage
+    return case
 
 
 def _route_question(question: str) -> str:

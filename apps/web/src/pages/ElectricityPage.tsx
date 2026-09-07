@@ -3,7 +3,7 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Battery, Bolt, CalendarClock,
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
-  BatteryCharging, Network, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp,
+  BatteryCharging, Network, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp, Workflow,
   Upload, Zap,
 } from 'lucide-react'
 import {
@@ -17,7 +17,7 @@ import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
   type CapabilityProfile, type JointForecast, type OptimizeResult, type SafetyReview,
-  type SafetyRules, type SglsResult, type StoragePlan, type WorkloadFlex,
+  type DrCase, type SafetyRules, type SglsResult, type StoragePlan, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -1867,6 +1867,168 @@ function SglsCard() {
   )
 }
 
+function DrWorkbenchCard() {
+  const [startH, setStartH] = useState(18)
+  const [endH, setEndH] = useState(20)
+  const [requested, setRequested] = useState(5)
+  const [fast, setFast] = useState(false)
+  const [dayIndex, setDayIndex] = useState(200)
+  const [baseDays, setBaseDays] = useState(5)
+  const [itMw, setItMw] = useState(100)
+  const [price, setPrice] = useState(300)
+  const [simPct, setSimPct] = useState(95)
+  const [useSim, setUseSim] = useState(true)
+  const [res, setRes] = useState<DrCase | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const run = async () => {
+    setLoading(true); setErr(null)
+    try {
+      setRes(await electricityApi.drRun({
+        start_hour: startH, end_hour: endH, requested_mw: requested, fast,
+        event_day_index: dayIndex, baseline_days: baseDays, it_mw: itMw,
+        bid_price_yuan_mwh: price,
+        simulated_delivery_pct: useSim ? simPct : null,
+      }))
+    } catch (e) { setErr(String(e)) } finally { setLoading(false) }
+  }
+  const num = (label: string, value: number, set: (v: number) => void, step = 1, w = 76) => (
+    <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {label}
+      <input type="number" step={step} value={value} onChange={e => set(Number(e.target.value))}
+        style={{ width: w, padding: '4px 6px' }} />
+    </label>
+  )
+  const STAGE_NAME: Record<string, string> = {
+    invitation: '1邀约', capability: '2评估', declaration: '3申报',
+    dispatch: '4执行', metering: '5核证', settlement: '6结算',
+  }
+  const gateColor = (g?: string) => g === 'passed' ? '#15803d'
+    : g === 'awaiting_data' ? '#b45309' : g === 'blocked' ? '#b91c1c' : '#6b7280'
+  const ev = res?.capability_evaluation
+  const vs = res?.verification_settlement
+  const hourly = vs?.hourly
+  const chartData = hourly ? res!.dispatch.baseline_event_mw.map((b, i) => ({
+    t: `${startH + i}:00`, base: b, actual: hourly.actual_mw[i], delivered: hourly.delivered_mw[i],
+  })) : []
+  const decColor = ev?.decision === 'accept' ? '#15803d' : ev?.decision === 'partial' ? '#b45309' : '#b91c1c'
+  const decZh: Record<string, string> = { accept: '可承接', partial: '建议部分承接', reject: '不能承接' }
+
+  return (
+    <Card>
+      <h3><Workflow size={16} /> VPP/需求响应全链工作台 · 邀约→评估→申报→执行→核证→结算，一环不过关走不到下一环
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+          基线=事件日前N日同时段均值；没有企业实测曲线时不编执行率和补偿
+        </span>
+      </h3>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+        {num('开始时', startH, setStartH)}
+        {num('结束时', endH, setEndH)}
+        {num('邀约MW', requested, setRequested, 0.5)}
+        {num('事件日序号', dayIndex, setDayIndex, 1, 90)}
+        {num('基线天数', baseDays, setBaseDays)}
+        {num('IT负荷MW', itMw, setItMw)}
+        {num('补偿元/MWh', price, setPrice, 10)}
+        <label style={{ fontSize: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
+          <input type="checkbox" checked={fast} onChange={e => setFast(e.target.checked)} /> 分钟级
+        </label>
+        <label style={{ fontSize: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
+          <input type="checkbox" checked={useSim} onChange={e => setUseSim(e.target.checked)} /> 算法验证(模拟执行%)
+        </label>
+        {useSim && num('执行%', simPct, setSimPct)}
+        <button className="el-quick-btn" disabled={loading} onClick={run}>
+          <Workflow size={14} /> {loading ? '跑链中...' : '跑一遍全链'}
+        </button>
+      </div>
+      {err && <div style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{err}</div>}
+
+      {res && (
+        <>
+          {/* 六环节步骤条 */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+            {Object.entries(res.stage_gates).map(([k, g]) => (
+              <div key={k} style={{
+                fontSize: 12, fontWeight: 600, padding: '5px 10px', borderRadius: 8,
+                color: gateColor(g), background: 'rgba(0,0,0,.035)', border: '1px solid var(--border)',
+              }}>
+                {STAGE_NAME[k]} · {g === 'passed' ? '✓过' : g === 'awaiting_data' ? '待实测' : g === 'blocked' ? '拦截' : g}
+              </div>
+            ))}
+          </div>
+
+          {ev && (
+            <div style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 8, fontSize: 13,
+              background: 'rgba(0,0,0,.03)', borderLeft: `4px solid ${decColor}` }}>
+              <b style={{ color: decColor }}>能力评估：{decZh[ev.decision]}</b>
+              <span style={{ marginLeft: 8 }}>邀约 {ev.requested_mw}MW / 可申报 {ev.available_mw}MW /
+                建议申报 {ev.recommend_declared_mw}MW / 持续 {ev.duration_hours}h（等效可持续 {ev.equivalent_daily_hours}h）</span>
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{ev.reasons.join('；')}</div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5, marginBottom: 8 }}>
+            <div><b>申报：</b>{res.declaration.declared_mw}MW × {res.declaration.duration_hours}h @
+              {res.declaration.bid_price_yuan_per_mwh}元/MWh（已冻结）</div>
+            <div><b>基线时段均值：</b>{res.baseline.baseline_event_avg_mw}MW（{res.baseline.method}）</div>
+            <div><b>安全门：</b>{res.dispatch.safety_review.verdict === 'pass'
+              ? <span style={{ color: '#15803d' }}>✓ 通过，未破保安负荷 {res.dispatch.security_load_mw}MW</span>
+              : <span style={{ color: '#b91c1c' }}>{res.dispatch.safety_review.verdict}</span>}</div>
+          </div>
+
+          <div style={{ fontSize: 12, marginBottom: 6 }}><b>执行分解（压降量分到资源块）：</b>
+            {res.dispatch.per_block.filter(b => b.assigned_mw > 0).map(b =>
+              `${b.block} ${b.assigned_mw}MW`).join(' + ') || '无可分资源'}
+          </div>
+
+          {vs?.status === 'awaiting_meter_data' ? (
+            <div style={{ padding: 10, borderRadius: 10, background: 'rgba(245,158,11,.12)',
+              color: '#92400e', fontSize: 13 }}>
+              计量核证：{vs.note}
+            </div>
+          ) : vs && (
+            <>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                {[
+                  ['执行率%', `${vs.performance_pct}`, vs.meets_performance_floor ? '#15803d' : '#b91c1c'],
+                  ['响应电量MWh', `${vs.delivered_mwh}`, '#374151'],
+                  ['平均偏差%', `${vs.avg_deviation_pct}`, vs.deviation_warning ? '#b45309' : '#15803d'],
+                  ['结算补偿元', `${(vs.settlement?.reward_yuan ?? 0).toLocaleString()}`, '#15803d'],
+                ].map(([l, v, c]) => (
+                  <div key={l} style={{ minWidth: 110, padding: '8px 10px', borderRadius: 10,
+                    background: 'rgba(0,0,0,.03)', border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</div>
+                    <div style={{ fontSize: 17, fontWeight: 600, color: c as string }}>{v}</div>
+                  </div>
+                ))}
+                <div style={{ fontSize: 11, alignSelf: 'center', color: 'var(--muted)' }}>
+                  数据来源：{vs.data_lineage === 'simulated' ? '模拟执行（算法验证，非计量实测）' : '企业实测'}
+                </div>
+              </div>
+              <ResponsiveContainer width="100%" height={210}>
+                <LineChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,.08)" />
+                  <XAxis dataKey="t" fontSize={10} />
+                  <YAxis fontSize={10} unit="MW" />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Line type="monotone" dataKey="base" name="基线负荷" stroke="#6b7280" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="actual" name="实际负荷" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 3" dot={false} />
+                  <Line type="monotone" dataKey="delivered" name="实际压降" stroke="#22c55e" strokeWidth={1.6} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+              <p style={{ fontSize: 11, color: 'var(--muted)', margin: '6px 0 0' }}>{vs.settlement?.rule_note}</p>
+            </>
+          )}
+          <p style={{ fontSize: 11, color: 'var(--muted)', margin: '6px 0 0' }}>
+            基线来源：{res.baseline_lineage}；依据 {res.policy_refs.join('；')}
+          </p>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function CoordinationTab() {
   const { data: status, refetch } = useQuery({
     queryKey: ['el-datasources'], queryFn: electricityApi.dataSources,
@@ -1910,6 +2072,7 @@ function CoordinationTab() {
       <SafetyCard />
       <StorageCard />
       <SglsCard />
+      <DrWorkbenchCard />
       <Card>
         <h3><Upload size={16} /> 导入企业真实数据（CSV，可选）</h3>
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 6px' }}>
