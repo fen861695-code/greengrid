@@ -4,6 +4,12 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 
 ## [Unreleased]
 
+### 第二批第 9 项：多租户碳账单（2026-09-08）
+- 新增 `carbon_billing.py`：省级→区域→全国官方因子取值（公告2024年第33号）、位置法/市场法双口径、无凭证绿电不抵扣、逐租户排放与排序、碳价情景。
+- 新增端点 GET /electricity/carbon-billing/factors、POST /carbon-billing/build、POST /carbon-billing/demo。
+- 绿电合规页新增多租户碳账单卡（省份因子下拉、租户编辑表、双口径分组柱图、排放排名）。
+- 新增 tests/test_batch2_carbon.py 12 例；后端 561 passed、覆盖率 84.53%；实测位置法32083t/市场法20707t/绿电减排11376t。
+
 ### 第二批第 8 项：真实结算复盘（2026-09-08）
 - 新增 `settlement_review.py`：账单逐科目对账（容差分级/净差口径/漏项与待账单识别）、优化兑现率+总电量守恒校验、DR 到账核对；demo 用公开数据演练并标注 simulated_demo。
 - 新增端点 GET /electricity/settlement/template、POST /settlement/review、POST /settlement/demo。

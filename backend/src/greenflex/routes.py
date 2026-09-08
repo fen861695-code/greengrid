@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from greenflex import (
     capability_profile,
+    carbon_billing,
     domestic_tariff,
     dr_workflow,
     electricity,
@@ -1178,6 +1179,58 @@ async def settlement_demo() -> dict[str, Any]:
     """用公开数据模拟一整月复盘，演示流程（结果标注 simulated_demo，非真实账单）。"""
     try:
         return settlement_review.demo_review()
+    except public_data.PublicDataMissingError as exc:
+        raise DomainError("public_data_missing", str(exc), 404) from exc
+
+
+class _CarbonTenant(BaseModel):
+    name: str
+    energy_kwh: float
+    green_kwh: float = 0.0
+    certified: bool = True
+
+
+class _CarbonBillRequest(BaseModel):
+    province: str | None = None
+    region: str | None = None
+    national_scope: str = "national_avg"
+    carbon_price_yuan_per_t: float | None = None
+    period: str | None = None
+    tenants: list[_CarbonTenant]
+
+
+@router.get("/electricity/carbon-billing/factors")
+async def carbon_billing_factors() -> dict[str, Any]:
+    """官方电力碳因子清单（全国3口径/7区域/30省，公告2024年第33号）。"""
+    try:
+        return carbon_billing.available_factors()
+    except public_data.PublicDataMissingError as exc:
+        raise DomainError("public_data_missing", str(exc), 404) from exc
+
+
+@router.post("/electricity/carbon-billing/build")
+async def carbon_billing_build(req: _CarbonBillRequest) -> dict[str, Any]:
+    """按租户分电量算位置法/市场法碳账单（绿电无凭证不抵扣）。"""
+    try:
+        return carbon_billing.build_carbon_bill(
+            [t.model_dump() for t in req.tenants],
+            province=req.province,
+            region=req.region,
+            national_scope=req.national_scope,
+            carbon_price_yuan_per_t=req.carbon_price_yuan_per_t,
+            period=req.period,
+        )
+    except carbon_billing.CarbonBillingError as exc:
+        raise DomainError("bad_carbon_input", str(exc), 422) from exc
+    except ValueError as exc:
+        raise DomainError("bad_carbon_input", str(exc), 422) from exc
+
+
+@router.post("/electricity/carbon-billing/demo")
+async def carbon_billing_demo() -> dict[str, Any]:
+    """公开数据演练多租户碳账单（租户为演示划分，标注 simulated_demo）。"""
+    try:
+        return carbon_billing.demo_carbon_bill()
     except public_data.PublicDataMissingError as exc:
         raise DomainError("public_data_missing", str(exc), 404) from exc
 

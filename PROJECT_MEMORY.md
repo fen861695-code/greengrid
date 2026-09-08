@@ -52,6 +52,7 @@
 - `microgrid_balance.py`（第二批6）：源网荷储平衡，绿电→储→网优先级时序仿真、两条能量守恒账校验，build_balance/compare_scenarios(S1/S2/S3)，端点 POST sgls/balance；public_data.renewable_day 取绝对风光出力
 - `dr_workflow.py`（第二批7）：需求响应六环闭环（evaluate/make_declaration/event_baseline/build_dispatch/verify_and_settle+run_dr_case），复用能力画像与安全门，无实测停 awaiting_meter_data，端点 GET dr/stages、POST dr/run
 - `settlement_review.py`（第二批8）：月度账单逐科目对账+优化兑现率+电量守恒+DR到账核对，缺账单 awaiting 不编金额，端点 GET settlement/template、POST settlement/review|demo
+- `carbon_billing.py`（第二批9）：多租户碳账单，省→区域→全国官方因子（公告2024年33号），位置法/市场法双口径、凭证绿电才抵扣、租户排放排序+碳价情景，端点 GET carbon-billing/factors、POST carbon-billing/build|demo
 | `data_import.py` | **第一批**：零依赖 CSV 导入器，中英文表头别名、坏行跳过、模板常量 TEMPLATES |
 | `workload_model.py` | **第一批**：任务四分类（刚性/短时可推迟/长时连续/长时可中断）+ 柔性画像汇总 |
 | `scheduler.py` | **第一批**：日前优化 v1，可解释贪心时移（绿电加权打分、不超原峰、柔性电量守恒），导入数据优先否则内置样例 |；**第二批1** run_day_ahead 增 green_override 外部绿电曲线入参

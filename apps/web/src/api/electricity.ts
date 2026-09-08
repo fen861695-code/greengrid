@@ -477,6 +477,32 @@ export type SettlementTemplate = {
   template_csv: string; instructions: string[]
 }
 
+export type CarbonTenantBill = {
+  name: string; energy_kwh: number; grid_kwh: number; certified_green_kwh: number
+  claimed_green_kwh: number; green_certified: boolean
+  location_based_kg: number; market_based_kg: number; green_avoided_kg: number
+  market_intensity_kg_per_kwh: number; green_share_pct: number
+  share_of_energy_pct: number; share_of_market_emission_pct: number
+  green_note?: string; market_carbon_cost_yuan?: number
+}
+export type CarbonBill = {
+  period: string | null; factor_kgco2_per_kwh: number; factor_lineage: string
+  factor_source: string; factor_note: string; tenants: CarbonTenantBill[]; ranking: string[]
+  totals: {
+    energy_kwh: number; certified_green_kwh: number; green_share_pct: number
+    location_based_kg: number; market_based_kg: number; green_avoided_kg: number
+    location_based_t: number; market_based_t: number; market_intensity_kg_per_kwh: number
+  }
+  carbon_price_scenario?: { yuan_per_t: number; location_cost_yuan: number; market_cost_yuan: number; note: string }
+  lineage?: string; demo_note?: string
+}
+export type CarbonFactors = {
+  meta: Record<string, unknown>
+  national: { scope: string; name_zh: string; factor_kgco2_per_kwh: number }[]
+  regions: { name: string; factor_kgco2_per_kwh: number }[]
+  provinces: { name: string; factor_kgco2_per_kwh: number }[]
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -538,6 +564,9 @@ export const electricityApi = {
   settlementTemplate: () => get<SettlementTemplate>('/settlement/template'),
   settlementReview: (body: Record<string, unknown>) => post<SettlementReview>('/settlement/review', body),
   settlementDemo: () => post<SettlementReview>('/settlement/demo', {}),
+  carbonFactors: () => get<CarbonFactors>('/carbon-billing/factors'),
+  carbonBillBuild: (body: Record<string, unknown>) => post<CarbonBill>('/carbon-billing/build', body),
+  carbonBillDemo: () => post<CarbonBill>('/carbon-billing/demo', {}),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)

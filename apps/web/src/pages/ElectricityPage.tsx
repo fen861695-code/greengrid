@@ -4,7 +4,7 @@ import {
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
   BatteryCharging, BookOpenCheck, FileDown, Network, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp, Workflow,
-  Upload, Zap,
+  Upload, Users, Zap,
 } from 'lucide-react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend,
@@ -17,7 +17,7 @@ import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
   type CapabilityProfile, type JointForecast, type OptimizeResult, type SafetyReview,
-  type DrCase, type SafetyRules, type SglsResult, type SettlementReview, type StoragePlan, type WorkloadFlex,
+  type CarbonBill, type DrCase, type SafetyRules, type SglsResult, type SettlementReview, type StoragePlan, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -388,6 +388,150 @@ function StrategyTab() {
 }
 
 /* ============================ Green ============================ */
+type CarbonEditorRow = { name: string; wanKwh: number; greenPct: number; certified: boolean }
+
+function CarbonBillCard() {
+  const { data: fac } = useQuery({ queryKey: ['cb-factors'], queryFn: electricityApi.carbonFactors, staleTime: 600000 })
+  const [province, setProvince] = useState('内蒙古')
+  const [price, setPrice] = useState(90)
+  const [rows, setRows] = useState<CarbonEditorRow[]>([
+    { name: '租户A·在线推理', wanKwh: 2342, greenPct: 44, certified: true },
+    { name: '租户B·离线训练', wanKwh: 1405, greenPct: 44, certified: true },
+    { name: '租户C·渲染批处理', wanKwh: 937, greenPct: 44, certified: false },
+  ])
+  const [res, setRes] = useState<CarbonBill | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const setRow = (i: number, patch: Partial<CarbonEditorRow>) =>
+    setRows(rs => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+  const run = async (demo: boolean) => {
+    setBusy(true); setErr(null)
+    try {
+      if (demo) { setRes(await electricityApi.carbonBillDemo()); return }
+      if (!rows.length) throw new Error('至少填一个租户')
+      const tenants = rows.map(r => ({
+        name: r.name, energy_kwh: r.wanKwh * 10000,
+        green_kwh: (r.wanKwh * 10000 * r.greenPct) / 100, certified: r.certified,
+      }))
+      setRes(await electricityApi.carbonBillBuild({
+        province: province || null, carbon_price_yuan_per_t: price, tenants,
+      }))
+    } catch (e) { setErr(String(e)) } finally { setBusy(false) }
+  }
+  const t = res?.totals
+  const chartData = res?.tenants.map(b => ({
+    name: b.name.length > 8 ? b.name.slice(0, 8) : b.name,
+    位置法t: Number((b.location_based_kg / 1000).toFixed(1)),
+    市场法t: Number((b.market_based_kg / 1000).toFixed(1)),
+  }))
+
+  return (
+    <Card>
+      <h3><Users size={16} /> 多租户碳账单 · 按租户分电量算碳排（官方年度因子，绿电无凭证不抵扣）
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+          位置法=全部用电×因子；市场法=凭证绿电零碳、其余×因子
+        </span>
+      </h3>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          机房所在省（取省级因子）
+          <select value={province} onChange={e => setProvince(e.target.value)} style={{ padding: '4px 6px', minWidth: 120 }}>
+            {fac?.provinces.map(p => <option key={p.name} value={p.name}>{p.name}（{p.factor_kgco2_per_kwh}）</option>)}
+          </select>
+        </label>
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          碳价情景(元/t，仅测算)
+          <input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} style={{ width: 90, padding: '4px 6px' }} />
+        </label>
+        <button className="el-quick-btn" disabled={busy} onClick={() => run(false)}><Leaf size={14} /> 生成碳账单</button>
+        <button className="el-quick-btn" disabled={busy} onClick={() => run(true)}><Users size={14} /> 公开数据模拟演练</button>
+      </div>
+
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, marginBottom: 8 }}>
+        <thead><tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+          <th style={{ padding: 4 }}>租户</th><th style={{ padding: 4 }}>月用电(万kWh)</th>
+          <th style={{ padding: 4 }}>绿电占比%</th><th style={{ padding: 4 }}>有绿证/合同</th>
+        </tr></thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
+              <td style={{ padding: 4 }}><input value={r.name} onChange={e => setRow(i, { name: e.target.value })} style={{ width: 150, padding: 3 }} /></td>
+              <td style={{ padding: 4 }}><input type="number" value={r.wanKwh} onChange={e => setRow(i, { wanKwh: Number(e.target.value) })} style={{ width: 100, padding: 3 }} /></td>
+              <td style={{ padding: 4 }}><input type="number" value={r.greenPct} onChange={e => setRow(i, { greenPct: Number(e.target.value) })} style={{ width: 70, padding: 3 }} /></td>
+              <td style={{ padding: 4 }}><input type="checkbox" checked={r.certified} onChange={e => setRow(i, { certified: e.target.checked })} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {err && <div style={{ color: '#b91c1c', fontSize: 12 }}>{err}</div>}
+
+      {res && t && (
+        <>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>
+            因子 {res.factor_kgco2_per_kwh} kgCO₂/kWh · {res.factor_lineage} · {res.factor_source}
+            {res.lineage === 'simulated_demo' && <span style={{ color: '#b45309' }}> · ◐ {res.demo_note}</span>}
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+            {[['总用电(万kWh)', (t.energy_kwh / 10000).toFixed(1)],
+              ['绿电占比', `${t.green_share_pct}%`],
+              ['位置法排放(t)', t.location_based_t.toFixed(1)],
+              ['市场法排放(t)', t.market_based_t.toFixed(1)],
+              ['绿电减排(t)', (t.green_avoided_kg / 1000).toFixed(1)],
+              ['市场强度(kg/kWh)', t.market_intensity_kg_per_kwh]].map(([l, v]) => (
+              <div key={l} style={{ minWidth: 120, padding: '8px 10px', borderRadius: 10,
+                background: 'rgba(0,0,0,.03)', border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</div>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>{v}</div>
+              </div>
+            ))}
+            {res.carbon_price_scenario && (
+              <div style={{ minWidth: 140, padding: '8px 10px', borderRadius: 10, background: 'rgba(34,197,94,.1)' }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>市场法碳成本情景(元)</div>
+                <div style={{ fontSize: 16, fontWeight: 600, color: '#15803d' }}>
+                  {res.carbon_price_scenario.market_cost_yuan.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}
+                </div>
+              </div>
+            )}
+          </div>
+          <ResponsiveContainer width="100%" height={200}>
+            <BarChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,.08)" />
+              <XAxis dataKey="name" fontSize={11} />
+              <YAxis fontSize={11} unit="t" />
+              <Tooltip />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="位置法t" fill="#94a3b8" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="市场法t" fill="#22c55e" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, marginTop: 6 }}>
+            <thead><tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+              <th style={{ padding: 4 }}>租户</th><th style={{ padding: 4 }}>用电占比</th>
+              <th style={{ padding: 4 }}>市场法排放(t)</th><th style={{ padding: 4 }}>排放占比</th>
+              <th style={{ padding: 4 }}>凭证</th>
+            </tr></thead>
+            <tbody>
+              {[...res.tenants].sort((a, b) => b.market_based_kg - a.market_based_kg).map(b => (
+                <tr key={b.name} style={{ borderTop: '1px solid var(--border)' }}>
+                  <td style={{ padding: 4 }}>{b.name}</td>
+                  <td style={{ padding: 4 }}>{b.share_of_energy_pct}%</td>
+                  <td style={{ padding: 4 }}>{(b.market_based_kg / 1000).toFixed(2)}</td>
+                  <td style={{ padding: 4 }}>{b.share_of_market_emission_pct}%</td>
+                  <td style={{ padding: 4, color: b.green_certified ? '#15803d' : '#b45309' }}>
+                    {b.green_certified ? '✓已抵扣' : '无凭证不抵扣'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p style={{ fontSize: 11, color: 'var(--muted)', margin: '6px 0 0' }}>{res.factor_note}</p>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function GreenTab() {
   const { data, isLoading } = useQuery({ queryKey: ['el-green'], queryFn: electricityApi.green })
   if (isLoading || !data) return <Loading />
@@ -398,6 +542,7 @@ function GreenTab() {
   const priorityColor: Record<string, string> = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
   return (
     <div className="el-tab">
+      <CarbonBillCard />
       <div className="el-stat-grid">
         <StatCard icon={Leaf} label="消纳目标" value={`${c.target}%`} sub="42号令要求" color="#10b981" />
         <StatCard icon={Gauge} label="当前进度" value={`${c.current}%`} sub={`缺口 ${c.gap}pp`} color="#00d4ff" />
