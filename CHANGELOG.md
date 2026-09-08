@@ -4,6 +4,12 @@ All notable changes follow Keep a Changelog. Versioning follows Semantic Version
 
 ## [Unreleased]
 
+### 第二批第 10 项：节能审查/碳评自查 + 绿证台账（2026-09-08）
+- 新增 `energy_review.py`：按31号令(2025-09-01施行，废止2号令)判定审查层级与同步碳评、GB40879-2021 PUE分级、970号文枢纽绿电80%/上架率60%对照、申报材料清单。
+- 新增 `green_cert_ledger.py`：绿证买入/核销守恒、一证一核销、租户申报绿电凭证覆盖率核查（与碳账单市场法抵扣闭环）。
+- 新增端点 GET energy-review/policy、POST energy-review/check、POST green-cert/ledger|demo。
+- 绿电合规页新增节能审查自查卡、绿证台账卡；新增测试18例，后端579 passed、覆盖率84.82%。
+
 ### 第二批第 9 项：多租户碳账单（2026-09-08）
 - 新增 `carbon_billing.py`：省级→区域→全国官方因子取值（公告2024年第33号）、位置法/市场法双口径、无凭证绿电不抵扣、逐租户排放与排序、碳价情景。
 - 新增端点 GET /electricity/carbon-billing/factors、POST /carbon-billing/build、POST /carbon-billing/demo。

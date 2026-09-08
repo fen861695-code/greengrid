@@ -19,7 +19,9 @@ from greenflex import (
     domestic_tariff,
     dr_workflow,
     electricity,
+    energy_review,
     forecasting,
+    green_cert_ledger,
     microgrid_balance,
     public_data,
     safety_boundary,
@@ -1233,6 +1235,78 @@ async def carbon_billing_demo() -> dict[str, Any]:
         return carbon_billing.demo_carbon_bill()
     except public_data.PublicDataMissingError as exc:
         raise DomainError("public_data_missing", str(exc), 404) from exc
+
+
+class _EnergyCheckRequest(BaseModel):
+    annual_electricity_kwh: float
+    pue: float
+    green_share_pct: float | None = None
+    in_national_hub: bool = False
+    is_new_build: bool = True
+    rack_rate_pct: float | None = None
+    annual_coal_t: float = 0.0
+
+
+@router.get("/electricity/energy-review/policy")
+async def energy_review_policy() -> dict[str, Any]:
+    """节能审查/碳评现行政策门槛与材料清单（31号令、GB40879、970号文）。"""
+    return {
+        "refs": energy_review.POLICY_REFS,
+        "thresholds": {
+            "tce_national": energy_review.TCE_NATIONAL,
+            "tce_provincial": energy_review.TCE_PROVINCIAL,
+            "tce_exempt": energy_review.TCE_EXEMPT,
+            "elec_tce_per_kwh": energy_review.ELEC_TCE_PER_KWH_EQUIVALENT,
+            "pue_grade_1": energy_review.PUE_GRADE_1,
+            "pue_grade_2": energy_review.PUE_GRADE_2,
+            "pue_limit": energy_review.PUE_LIMIT,
+            "hub_green_share_pct": energy_review.HUB_GREEN_SHARE_TARGET_PCT,
+            "rack_rate_pct": energy_review.RACK_RATE_TARGET_PCT,
+        },
+        "materials": energy_review.REPORT_MATERIALS,
+    }
+
+
+@router.post("/electricity/energy-review/check")
+async def energy_review_check(req: _EnergyCheckRequest) -> dict[str, Any]:
+    """项目节能审查+碳排放评价自查。"""
+    try:
+        return energy_review.self_check(
+            annual_electricity_kwh=req.annual_electricity_kwh,
+            pue=req.pue,
+            green_share_pct=req.green_share_pct,
+            in_national_hub=req.in_national_hub,
+            is_new_build=req.is_new_build,
+            rack_rate_pct=req.rack_rate_pct,
+            annual_coal_t=req.annual_coal_t,
+        )
+    except energy_review.EnergyReviewError as exc:
+        raise DomainError("bad_energy_input", str(exc), 422) from exc
+
+
+class _GreenCertLedgerRequest(BaseModel):
+    purchases: list[dict[str, Any]]
+    retirements: list[dict[str, Any]] = []
+    claims: dict[str, float] = {}
+    period: str | None = None
+
+
+@router.post("/electricity/green-cert/ledger")
+async def green_cert_build(req: _GreenCertLedgerRequest) -> dict[str, Any]:
+    """绿证买入/核销台账汇总 + 申报绿电的凭证覆盖核查。"""
+    try:
+        ledger = green_cert_ledger.build_ledger(req.purchases, req.retirements)
+        if req.claims:
+            ledger["coverage"] = green_cert_ledger.coverage_check(ledger, req.claims, req.period)
+        return ledger
+    except green_cert_ledger.GreenCertError as exc:
+        raise DomainError("bad_green_cert", str(exc), 422) from exc
+
+
+@router.post("/electricity/green-cert/demo")
+async def green_cert_demo() -> dict[str, Any]:
+    """绿证台账演练（与多租户碳账单 demo 同口径，租户C 演示凭证缺口）。"""
+    return green_cert_ledger.demo_ledger()
 
 
 def _route_question(question: str) -> str:

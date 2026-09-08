@@ -4,7 +4,7 @@ import {
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
   BatteryCharging, BookOpenCheck, FileDown, Network, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp, Workflow,
-  Upload, Users, Zap,
+  ScrollText, Award, Upload, Users, Zap,
 } from 'lucide-react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend,
@@ -17,7 +17,7 @@ import {
   electricityApi, templateUrl,
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
   type CapabilityProfile, type JointForecast, type OptimizeResult, type SafetyReview,
-  type CarbonBill, type DrCase, type SafetyRules, type SglsResult, type SettlementReview, type StoragePlan, type WorkloadFlex,
+  type CarbonBill, type DrCase, type EnergyCheck, type GreenCertLedger, type SafetyRules, type SglsResult, type SettlementReview, type StoragePlan, type WorkloadFlex,
 } from '../api/electricity'
 
 const TABS = [
@@ -532,6 +532,214 @@ function CarbonBillCard() {
   )
 }
 
+function EnergyReviewCard() {
+  const [wanKwh, setWanKwh] = useState(80000)   // 万kWh/年，8亿kWh
+  const [pue, setPue] = useState(1.22)
+  const [green, setGreen] = useState(85)
+  const [hub, setHub] = useState(true)
+  const [rack, setRack] = useState(65)
+  const [res, setRes] = useState<EnergyCheck | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const verdictColor: Record<string, string> = { pass: '#15803d', warn: '#b45309', fail: '#b91c1c' }
+  const verdictZh: Record<string, string> = { pass: '✓ 达标', warn: '⚠ 弱项', fail: '✗ 不达标' }
+  const run = async () => {
+    setBusy(true); setErr(null)
+    try {
+      setRes(await electricityApi.energyCheck({
+        annual_electricity_kwh: wanKwh * 10000, pue, green_share_pct: green,
+        in_national_hub: hub, rack_rate_pct: rack,
+      }))
+    } catch (e) { setErr(String(e)) } finally { setBusy(false) }
+  }
+  const banner: Record<string, string> = {
+    pass: 'rgba(34,197,94,.12)', warn: 'rgba(245,158,11,.14)', fail: 'rgba(239,68,68,.12)',
+  }
+  return (
+    <Card>
+      <h3><ScrollText size={16} /> 节能审查 + 碳排放评价自查（开工前先看该哪级审、达不达标）
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+          依据 31号令(2025-09-01施行)、GB 40879-2021、发改环资〔2024〕970号
+        </span>
+      </h3>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          年用电量(万kWh)
+          <input type="number" value={wanKwh} onChange={e => setWanKwh(Number(e.target.value))} style={{ width: 110, padding: 4 }} />
+        </label>
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          设计/实测 PUE
+          <input type="number" step="0.01" value={pue} onChange={e => setPue(Number(e.target.value))} style={{ width: 90, padding: 4 }} />
+        </label>
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          绿电占比%
+          <input type="number" value={green} onChange={e => setGreen(Number(e.target.value))} style={{ width: 80, padding: 4 }} />
+        </label>
+        <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          上架率%
+          <input type="number" value={rack} onChange={e => setRack(Number(e.target.value))} style={{ width: 80, padding: 4 }} />
+        </label>
+        <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <input type="checkbox" checked={hub} onChange={e => setHub(e.target.checked)} /> 国家枢纽节点新建
+        </label>
+        <button className="el-quick-btn" disabled={busy} onClick={run}><ScrollText size={14} /> 开始自查</button>
+      </div>
+      {err && <div style={{ color: '#b91c1c', fontSize: 12 }}>{err}</div>}
+      {res && (
+        <>
+          <div style={{ padding: '8px 12px', borderRadius: 10, background: banner[res.overall],
+                        fontWeight: 600, color: verdictColor[res.overall], marginBottom: 8 }}>
+            总评：{res.overall_zh} ｜ 年综合能耗 {res.annual_tce.toLocaleString('zh-CN')} 吨标准煤 ｜ {res.authority.level_zh}
+            {res.authority.carbon_evaluation_required && <span style={{ marginLeft: 8 }}>· 须同步碳排放评价</span>}
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+            <tbody>
+              {res.checks.map(c => (
+                <tr key={c.key} style={{ borderTop: '1px solid var(--border)' }}>
+                  <td style={{ padding: 5, width: '34%' }}>{c.name}</td>
+                  <td style={{ padding: 5 }}>{c.value}</td>
+                  <td style={{ padding: 5, width: 90, color: verdictColor[c.verdict], fontWeight: 600 }}>{verdictZh[c.verdict]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <details style={{ marginTop: 8 }}>
+            <summary style={{ fontSize: 12.5, cursor: 'pointer' }}>申报材料清单（{res.required_materials.length}项）与注意事项</summary>
+            <ol style={{ fontSize: 12, paddingLeft: 20, margin: '6px 0' }}>
+              {res.required_materials.map((m, i) => <li key={i} style={{ marginBottom: 2 }}>{m}</li>)}
+            </ol>
+            <ul style={{ fontSize: 12, paddingLeft: 20, color: 'var(--muted)' }}>
+              {res.reminders.map((m, i) => <li key={i}>{m}</li>)}
+            </ul>
+          </details>
+        </>
+      )}
+    </Card>
+  )
+}
+
+function GreenCertCard() {
+  const [buyRows, setBuyRows] = useState([
+    { cert_id: 'GEC-WIND-DEMO-01', mwh: 10400 },
+    { cert_id: 'GEC-PV-DEMO-02', mwh: 6250 },
+  ])
+  const [retireRows, setRetireRows] = useState([
+    { cert_id: 'GEC-WIND-DEMO-01', tenant: '租户A·在线推理', mwh: 10380 },
+    { cert_id: 'GEC-PV-DEMO-02', tenant: '租户B·离线训练', mwh: 6230 },
+  ])
+  const [claimRows, setClaimRows] = useState([
+    { tenant: '租户A·在线推理', wanKwh: 1038 },
+    { tenant: '租户B·离线训练', wanKwh: 623 },
+    { tenant: '租户C·渲染批处理', wanKwh: 415.2 },
+  ])
+  const [res, setRes] = useState<GreenCertLedger | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const upd = <T extends Record<string, string | number>>(rows: T[], i: number, k: keyof T, v: string, set: (r: T[]) => void) =>
+    set(rows.map((r, j) => (j === i ? { ...r, [k]: k === 'mwh' || k === 'wanKwh' ? Number(v) : v } : r)))
+  const run = async (demo: boolean) => {
+    setBusy(true); setErr(null)
+    try {
+      if (demo) { setRes(await electricityApi.greenCertDemo()); return }
+      setRes(await electricityApi.greenCertLedger({
+        purchases: buyRows.map(r => ({ cert_id: r.cert_id, volume_mwh: r.mwh })),
+        retirements: retireRows.map(r => ({ cert_id: r.cert_id, tenant: r.tenant, volume_mwh: r.mwh })),
+        claims: Object.fromEntries(claimRows.map(r => [r.tenant, r.wanKwh * 10000])),
+      }))
+    } catch (e) { setErr(String(e)) } finally { setBusy(false) }
+  }
+  const t = res?.totals
+  const cov = res?.coverage
+  return (
+    <Card>
+      <h3><Award size={16} /> 绿证台账 · 买入→持有→核销，申报绿电必须有已核销证书（1张=1000kWh，一证一核销）
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>发改能源〔2023〕1044号</span>
+      </h3>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12 }}>
+        <div>
+          <b>买入批次（MWh）</b>
+          {buyRows.map((r, i) => (
+            <div key={i} style={{ display: 'flex', gap: 4, margin: '3px 0' }}>
+              <input value={r.cert_id} onChange={e => upd(buyRows, i, 'cert_id', e.target.value, setBuyRows)} style={{ width: 170, padding: 3 }} />
+              <input type="number" value={r.mwh} onChange={e => upd(buyRows, i, 'mwh', e.target.value, setBuyRows)} style={{ width: 90, padding: 3 }} />
+            </div>
+          ))}
+        </div>
+        <div>
+          <b>核销记录（证书→租户，MWh）</b>
+          {retireRows.map((r, i) => (
+            <div key={i} style={{ display: 'flex', gap: 4, margin: '3px 0' }}>
+              <input value={r.cert_id} onChange={e => upd(retireRows, i, 'cert_id', e.target.value, setRetireRows)} style={{ width: 160, padding: 3 }} />
+              <input value={r.tenant} onChange={e => upd(retireRows, i, 'tenant', e.target.value, setRetireRows)} style={{ width: 130, padding: 3 }} />
+              <input type="number" value={r.mwh} onChange={e => upd(retireRows, i, 'mwh', e.target.value, setRetireRows)} style={{ width: 80, padding: 3 }} />
+            </div>
+          ))}
+        </div>
+        <div>
+          <b>租户申报绿电（万kWh）</b>
+          {claimRows.map((r, i) => (
+            <div key={i} style={{ display: 'flex', gap: 4, margin: '3px 0' }}>
+              <input value={r.tenant} onChange={e => upd(claimRows, i, 'tenant', e.target.value, setClaimRows)} style={{ width: 140, padding: 3 }} />
+              <input type="number" value={r.wanKwh} onChange={e => upd(claimRows, i, 'wanKwh', e.target.value, setClaimRows)} style={{ width: 90, padding: 3 }} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 10, margin: '8px 0' }}>
+        <button className="el-quick-btn" disabled={busy} onClick={() => run(false)}><Award size={14} /> 汇总并核查覆盖</button>
+        <button className="el-quick-btn" disabled={busy} onClick={() => run(true)}>公开数据模拟演练</button>
+      </div>
+      {err && <div style={{ color: '#b91c1c', fontSize: 12 }}>{err}</div>}
+      {res && t && (
+        <>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>
+            {res.policy_ref}{res.lineage === 'simulated_demo' && <span style={{ color: '#b45309' }}> · ◐ {res.demo_note}</span>}
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+            {[['累计买入(MWh)', t.purchased_mwh], ['已核销(MWh)', t.retired_mwh], ['持有余额(MWh)', t.held_mwh]].map(([l, v]) => (
+              <div key={l as string} style={{ minWidth: 120, padding: '8px 10px', borderRadius: 10,
+                background: 'rgba(0,0,0,.03)', border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</div>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>{v}</div>
+              </div>
+            ))}
+            {cov && (
+              <div style={{ minWidth: 130, padding: '8px 10px', borderRadius: 10,
+                background: cov.all_covered ? 'rgba(34,197,94,.1)' : 'rgba(239,68,68,.1)' }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>凭证覆盖率</div>
+                <div style={{ fontSize: 16, fontWeight: 600, color: cov.all_covered ? '#15803d' : '#b91c1c' }}>{cov.totals.coverage_pct}%</div>
+              </div>
+            )}
+          </div>
+          {cov && (
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead><tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+                <th style={{ padding: 4 }}>租户</th><th style={{ padding: 4 }}>申报绿电(万kWh)</th>
+                <th style={{ padding: 4 }}>已核销证书(万kWh)</th><th style={{ padding: 4 }}>缺口(万kWh)</th>
+                <th style={{ padding: 4 }}>覆盖率</th><th style={{ padding: 4 }}>结论</th>
+              </tr></thead>
+              <tbody>
+                {cov.tenants.map(x => (
+                  <tr key={x.tenant} style={{ borderTop: '1px solid var(--border)' }}>
+                    <td style={{ padding: 4 }}>{x.tenant}</td>
+                    <td style={{ padding: 4 }}>{(x.claimed_green_kwh / 10000).toFixed(2)}</td>
+                    <td style={{ padding: 4 }}>{(x.retired_cert_kwh / 10000).toFixed(2)}</td>
+                    <td style={{ padding: 4 }}>{(x.shortfall_kwh / 10000).toFixed(2)}</td>
+                    <td style={{ padding: 4 }}>{x.coverage_pct}%</td>
+                    <td style={{ padding: 4, color: x.verdict === 'covered' ? '#15803d' : '#b91c1c' }}>
+                      {x.verdict === 'covered' ? '✓ 可抵扣' : '✗ 缺口不抵扣'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </Card>
+  )
+}
+
 function GreenTab() {
   const { data, isLoading } = useQuery({ queryKey: ['el-green'], queryFn: electricityApi.green })
   if (isLoading || !data) return <Loading />
@@ -542,6 +750,8 @@ function GreenTab() {
   const priorityColor: Record<string, string> = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
   return (
     <div className="el-tab">
+      <EnergyReviewCard />
+      <GreenCertCard />
       <CarbonBillCard />
       <div className="el-stat-grid">
         <StatCard icon={Leaf} label="消纳目标" value={`${c.target}%`} sub="42号令要求" color="#10b981" />

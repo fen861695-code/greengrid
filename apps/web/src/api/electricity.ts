@@ -503,6 +503,31 @@ export type CarbonFactors = {
   provinces: { name: string; factor_kgco2_per_kwh: number }[]
 }
 
+export type EnergyCheckItem = {
+  key: string; name: string; value: string; verdict: 'pass' | 'warn' | 'fail'
+  policy_ref: string; detail?: string
+}
+export type EnergyCheck = {
+  overall: 'pass' | 'warn' | 'fail'; overall_zh: string; annual_tce: number
+  authority: { level: string; level_zh: string; carbon_evaluation_required: boolean; basis: string }
+  checks: EnergyCheckItem[]; required_materials: string[]; policy_refs: string[]; reminders: string[]
+}
+export type CertCoverageTenant = {
+  tenant: string; claimed_green_kwh: number; retired_cert_kwh: number; covered_kwh: number
+  shortfall_kwh: number; coverage_pct: number; verdict: 'covered' | 'shortfall'; advice: string
+}
+export type GreenCertLedger = {
+  certificates: { cert_id: string; source: string; buy_date?: string; purchased_mwh: number
+    retired_mwh: number; held_mwh: number; status: string }[]
+  totals: { purchased_mwh: number; retired_mwh: number; held_mwh: number; purchased_certs: number
+    retired_certs: number; held_certs: number }
+  retired_by_tenant_mwh: Record<string, number>; policy_ref: string
+  coverage?: { period: string | null; tenants: CertCoverageTenant[]
+    totals: { claimed_kwh: number; covered_kwh: number; shortfall_kwh: number; coverage_pct: number }
+    all_covered: boolean }
+  lineage?: string; demo_note?: string
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -567,6 +592,10 @@ export const electricityApi = {
   carbonFactors: () => get<CarbonFactors>('/carbon-billing/factors'),
   carbonBillBuild: (body: Record<string, unknown>) => post<CarbonBill>('/carbon-billing/build', body),
   carbonBillDemo: () => post<CarbonBill>('/carbon-billing/demo', {}),
+  energyPolicy: () => get<Record<string, unknown>>('/energy-review/policy'),
+  energyCheck: (body: Record<string, unknown>) => post<EnergyCheck>('/energy-review/check', body),
+  greenCertLedger: (body: Record<string, unknown>) => post<GreenCertLedger>('/green-cert/ledger', body),
+  greenCertDemo: () => post<GreenCertLedger>('/green-cert/demo', {}),
   async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)
