@@ -22,6 +22,8 @@ PUBLIC_DATA_DIR = Path(__file__).resolve().parents[3] / "public_data"
 _WEATHER_ARCHIVE = PUBLIC_DATA_DIR / "weather" / "ulanqab_2025_hourly_archive.json"
 _WEATHER_FORECAST = PUBLIC_DATA_DIR / "weather" / "ulanqab_14d_forecast.json"
 _DE_PRICE = PUBLIC_DATA_DIR / "prices" / "energy_charts_DE-LU_dayahead_price_2025.json"
+# 山东电力现货市场公开运行数据（15分钟级，含日前/实时价格，2024-01~2026-01，元/MWh）
+_SHANDONG_SPOT = PUBLIC_DATA_DIR / "prices" / "shandong_spot_price_15min.csv"
 
 # 多园区/多年份再分析气象档案（Open-Meteo，零缺失；用于预测跨年稳健性与多园区对比）
 WEATHER_SITES: dict[str, dict[str, Any]] = {
@@ -111,6 +113,9 @@ def manifest() -> dict[str, Any]:
         "workloads": workloads,
         "de_price_available": de_ok,
         "de_price_days": de_dates,
+        "shandong_spot_available": _SHANDONG_SPOT.exists(),
+        "shandong_spot_dates": shandong_spot_dates() if _SHANDONG_SPOT.exists() else [],
+        "shandong_spot_province": "山东（国网山东电力现货市场公开运行数据聚合）",
         "china_carbon_factors_available": carbon_ok,
         "china_carbon_factor_records": carbon_n,
         "note": "公开数据仅用于算法开发与验证，不代表企业实测；国外电价不得用于国内收益结论。",
@@ -285,7 +290,7 @@ def workload_day(
 ) -> dict[str, Any]:
     """Slice 24h from a real cluster CPU trace and scale to an IT load curve."""
     if source not in WORKLOAD_FILES:
-        raise KeyError(f"未知任务轨迹来源：{source}")
+        raise ValueError(f"未知任务轨迹来源：{source}（可选 alibaba_1/alibaba_2/google）")
     if cluster_it_mw <= 0:
         raise ValueError("集群 IT 功率必须为正")
     rel, label = WORKLOAD_FILES[source]
@@ -354,5 +359,120 @@ def de_price_day(date_utc: str, eur_to_cny: float = 7.8) -> dict[str, Any]:
         "assumptions": (
             f"按 1 欧元={eur_to_cny} 元换算，仅用于验证优化器对负电价/尖峰的处理；"
             "德国市场结构与国内不同，禁止用于国内收益结论。"
+        ),
+    }
+
+
+# ---- 国内现货日前电价：山东电力现货市场真实公开曲线（替换德国数据做国内验证） ----
+
+_SD_CACHE: dict[str, list[tuple[str, str, str]]] | None = None
+_SD_COL_DA = "日前价格"
+_SD_COL_RT = "实时价格"
+
+
+def _shandong_rows() -> dict[str, list[tuple[str, str, str]]]:
+    """Parse the Shandong 15-min CSV once and group rows by date (time, DA, RT)."""
+    if not _SHANDONG_SPOT.exists():
+        raise PublicDataMissingError(
+            f"公开数据文件缺失：{_SHANDONG_SPOT.name}（见 public_data/00_README.md）"
+        )
+    global _SD_CACHE
+    if _SD_CACHE is not None:
+        return _SD_CACHE
+    grouped: dict[str, list[tuple[str, str, str]]] = {}
+    with _SHANDONG_SPOT.open(encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            grouped.setdefault(row["日期"], []).append(
+                (row["时刻"], row.get(_SD_COL_DA, "") or "", row.get(_SD_COL_RT, "") or "")
+            )
+    _SD_CACHE = grouped
+    return grouped
+
+
+def shandong_spot_dates() -> list[str]:
+    """Dates that carry a complete 24-point hourly day-ahead curve (sorted)."""
+    dates: list[str] = []
+    for day, rows in _shandong_rows().items():
+        da = [(t, v) for t, v, _ in rows if v != ""]
+        if len(da) >= 24:
+            dates.append(day)
+    return sorted(dates)
+
+
+def shandong_spot_meta() -> dict[str, Any]:
+    """Provenance and selectable range for the domestic spot day-ahead series."""
+    if not _SHANDONG_SPOT.exists():
+        return {"available": False}
+    dates = shandong_spot_dates()
+    return {
+        "available": True,
+        "province": "山东",
+        "market": "国网山东电力现货市场（日前出清，小时末口径）",
+        "unit": "元/MWh",
+        "granularity": "日前逐小时24点；实时15分钟96点",
+        "date_range": [dates[0], dates[-1]] if dates else [],
+        "day_count": len(dates),
+        "source_note": (
+            "省级电网聚合公开运行数据，非企业结算账单；价格下限-100元/MWh。"
+            "用于国内日前优化算法验证，企业实际收益以其市场主体账户结算为准。"
+        ),
+    }
+
+
+def shandong_dayahead_day(date: str) -> dict[str, Any]:
+    """Return one day's 24h Shandong day-ahead price (元/MWh and 元/kWh).
+
+    日前价落在每小时 :00 行（01:00 表示 00:00-01:00 时段，小时末口径），
+    映射到 00:00 起的 24 个小时；同时给实时价按 15 分钟聚合的小时均值作对照。
+    """
+    rows = _shandong_rows().get(date)
+    if rows is None:
+        avail = shandong_spot_dates()
+        raise ValueError(
+            f"山东现货无 {date} 数据；可选 {avail[0]}~{avail[-1]} 共 {len(avail)} 天"
+            if avail
+            else "山东现货数据无可用日期"
+        )
+    da: dict[int, float] = {}
+    rt_buckets: dict[int, list[float]] = {}
+    for time_str, da_v, rt_v in rows:
+        hm = time_str.split(":")
+        hh, mm = int(hm[0]), int(hm[1])
+        if da_v != "" and mm == 0 and 1 <= hh <= 24:
+            da[hh - 1] = float(da_v)
+        if rt_v != "":
+            # 15 分钟点归入其所在小时（00:15/00:30/00:45/01:00 -> 小时 0）
+            slot_h = hh - 1 if mm == 0 else hh
+            rt_buckets.setdefault(slot_h, []).append(float(rt_v))
+    if len(da) != 24:
+        raise ValueError(f"山东现货 {date} 日前价不完整：{len(da)}/24")
+    price_mwh = [round(da[h], 3) for h in range(24)]
+    price_kwh = [round(v / 1000.0, 6) for v in price_mwh]
+    rt_hourly = [
+        round(sum(rt_buckets[h]) / len(rt_buckets[h]), 3) if rt_buckets.get(h) else None
+        for h in range(24)
+    ]
+    valid = [v for v in price_mwh]
+    neg = [h for h, v in enumerate(price_mwh) if v < 0]
+    peak_h = max(range(24), key=lambda h: price_mwh[h])
+    trough_h = min(range(24), key=lambda h: price_mwh[h])
+    return {
+        "province": "山东",
+        "date": date,
+        "hours": [f"{h:02d}:00" for h in range(24)],
+        "price_yuan_mwh": price_mwh,
+        "price_yuan_kwh": price_kwh,
+        "rt_price_yuan_mwh_hourly": rt_hourly,
+        "daily_avg_yuan_mwh": round(sum(valid) / len(valid), 3),
+        "peak_hour": peak_h,
+        "peak_price_yuan_mwh": price_mwh[peak_h],
+        "trough_hour": trough_h,
+        "trough_price_yuan_mwh": price_mwh[trough_h],
+        "negative_hours": neg,
+        "unit": "元/MWh",
+        "data_lineage": (
+            "国网山东电力现货市场公开运行数据聚合（日前出清价，小时末口径），"
+            "元/MWh 除以 1000 得元/kWh；为省级公开曲线，非企业实际结算价。"
         ),
     }

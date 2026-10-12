@@ -164,7 +164,7 @@ def load_forecast(
     训练段只允许用目标日之前的数据；目标日真实值一并返回，便于当场验证预测准不准。
     """
     if source not in public_data.WORKLOAD_FILES:
-        raise KeyError(f"未知任务轨迹来源：{source}")
+        raise ValueError(f"未知任务轨迹来源：{source}（可选 alibaba_1/alibaba_2/google）")
     if cluster_it_mw <= 0:
         raise ValueError("集群 IT 功率必须为正")
     factors = _workload_factors(source)

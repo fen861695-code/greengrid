@@ -1,9 +1,9 @@
 """Electricity market data and trading analytics for AI data centers.
 
-Ported from the suan-diantong (算电通) project. Provides simulated but
-realistic Guangdong electricity spot market data for August 2026,
-including prices, load, trading strategy, green power compliance,
-demand response, and settlement.
+Region-locked to 蒙西（内蒙古西部电网，乌兰察布/和林格尔数据中心集群）。
+默认电价曲线直接由 domestic_tariff 官方峰谷分时引擎生成，保证"市场看板/
+优化器/自动驾驶"三处电价同一口径；外省仅出现在省间对照中。权威口径见
+public_data/prices/蒙西权威数据与政策口径基线_2026-09.md。
 """
 
 from __future__ import annotations
@@ -12,26 +12,62 @@ import threading
 from datetime import datetime
 from typing import Any
 
+from greenflex import domestic_tariff
+
+_HOURS = [f"{h:02d}:00" for h in range(24)]
+
+# 默认电价曲线直接取官方蒙西峰谷分时引擎（220kV，大风季9月规则 + 对应大风季期表），
+# 与协同优化/自动驾驶的默认电价同一来源；看板全部峰/谷/均价统计都由这条曲线现算，
+# 从根上避免"曲线一个价、统计另一个价"。
+_MX_ROW, _MX_TABLE_MONTH = domestic_tariff.tariff_row_for_month(
+    domestic_tariff.DEFAULT_VOLTAGE_KEY, 9
+)
+_MX_TARIFF_CURVE, _MX_LEVELS = domestic_tariff.build_series(
+    _MX_ROW.flat, _MX_ROW.energy_component, month=9, points=24
+)
+_MX_AVG = round(sum(_MX_TARIFF_CURVE) / len(_MX_TARIFF_CURVE), 4)
+_MX_PEAK = round(max(_MX_TARIFF_CURVE), 4)
+_MX_VALLEY = round(min(_MX_TARIFF_CURVE), 4)
+_MX_FLAT = round(_MX_ROW.flat, 4)
+_MX_SPREAD = round(_MX_PEAK - _MX_VALLEY, 4)
+_MX_PEAK_HOUR = _HOURS[_MX_TARIFF_CURVE.index(max(_MX_TARIFF_CURVE))]
+_MX_VALLEY_HOUR = _HOURS[_MX_TARIFF_CURVE.index(min(_MX_TARIFF_CURVE))]
+_MX_SPREAD_RATE = round(_MX_SPREAD / _MX_VALLEY * 100, 1)
+
 # ---------------------------------------------------------------------------
 # Market overview
 # ---------------------------------------------------------------------------
 
 MARKET_OVERVIEW = {
-    "date": "2026-08-16",
-    "province": "广东",
-    "day_ahead_avg": 0.388,
-    "day_ahead_change": -2.3,
-    "peak_price": 0.823,
-    "valley_price": 0.200,
-    "spread": 0.623,
-    "green_cert_price": 5.43,
-    "green_cert_change": 5.2,
-    "green_premium": 0.046,
-    "long_term_price": 0.410,
-    "annual_contract_price": 0.372,
+    "date": "2026-09-11",
+    "province": "蒙西",
+    "region_full": "内蒙古西部电网（乌兰察布/和林格尔数据中心集群）",
+    # 下列分时价为工商业代理购电峰谷电价（220kV，官方表口径），非现货出清价
+    "price_basis": "工商业代理购电峰谷分时(220kV,官方表口径,非现货出清价)",
+    "day_ahead_avg": _MX_AVG,
+    "day_ahead_change": 0.0,
+    "peak_price": _MX_PEAK,
+    "valley_price": _MX_VALLEY,
+    "spread": _MX_SPREAD,
+    "green_cert_price": 7.76,
+    "green_cert_change": 0.0,
+    "green_premium": 0.0277,
+    "long_term_price": 0.350,
+    "annual_contract_price": 0.2829,
+    "data_center_delivered": "0.33-0.36",
+    "spot_settlement_2025": "火电0.3585/风电0.1624/光伏0.1848 元/kWh",
 }
 
+# 蒙西为主地区（置顶）；其余省份仅作省间对照，不与蒙西绿电/碳/优化混用
 PROVINCES = [
+    {
+        "name": "蒙西",
+        "da_max": _MX_PEAK,
+        "da_min": _MX_VALLEY,
+        "rt_max": _MX_PEAK,
+        "rt_min": _MX_VALLEY,
+        "avg": _MX_AVG,
+    },
     {
         "name": "广东",
         "da_max": 0.438,
@@ -55,14 +91,6 @@ PROVINCES = [
         "rt_max": 0.497,
         "rt_min": 0.261,
         "avg": 0.324,
-    },
-    {
-        "name": "蒙西",
-        "da_max": 0.347,
-        "da_min": 0.200,
-        "rt_max": 0.396,
-        "rt_min": 0.224,
-        "avg": 0.310,
     },
     {
         "name": "陕西",
@@ -116,9 +144,9 @@ POLICIES = [
     {
         "tag": "需求响应",
         "tag_color": "#f59e0b",
-        "title": "广东2026削峰需求响应年度交易：2.7元/kWh",
-        "desc": "广东电力交易中心开展2026年度需求响应交易，削峰补偿2.7元/度、填谷0.298元/度，虚拟电厂和符合条件的电力用户均可参与。",
-        "date": "2026-07-25",
+        "title": "蒙西需求侧响应细则：日前0.10-1.50元/kWh、紧急容量最高3元",
+        "desc": "内蒙古电力多边交易市场需求侧响应：日前DR申报100-1500元/MWh(0.10-1.50元/kWh)；次月紧急容量DR最低申报3MW、100-3000元/MWh(上限3元/kWh)，与现货顺序衔接、独立出清。",
+        "date": "2026-06-30",
     },
 ]
 
@@ -126,65 +154,43 @@ POLICIES = [
 # Price data
 # ---------------------------------------------------------------------------
 
-_HOURS = [f"{h:02d}:00" for h in range(24)]
-
 PRICE_DAILY = {
     "hours": _HOURS,
-    "price": [
-        0.285,
-        0.262,
-        0.245,
-        0.238,
-        0.235,
-        0.250,
-        0.310,
-        0.385,
-        0.425,
-        0.398,
-        0.310,
-        0.245,
-        0.200,
-        0.215,
-        0.278,
-        0.395,
-        0.520,
-        0.680,
-        0.823,
-        0.780,
-        0.650,
-        0.480,
-        0.380,
-        0.320,
-    ],
-    "contract_price": 0.410,
-    "price_cap": 1.25,
-    "price_floor": 0.015,
+    "price": _MX_TARIFF_CURVE,
+    "levels": _MX_LEVELS,
+    "contract_price": 0.350,
+    "price_cap": 1.5,
+    "price_floor": 0.0,
+    "price_basis": "蒙西工商业代理购电峰谷分时(220kV,大风季,官方表口径;非现货出清价)",
 }
 
 PRICE_WEEKLY = {
-    "dates": ["8/10", "8/11", "8/12", "8/13", "8/14", "8/15", "8/16"],
-    "avg_price": [0.385, 0.412, 0.398, 0.356, 0.342, 0.378, 0.388],
-    "peak_price": [0.720, 0.850, 0.780, 0.650, 0.620, 0.710, 0.823],
-    "valley_price": [0.180, 0.195, 0.175, 0.150, 0.145, 0.165, 0.200],
+    "dates": ["9/05", "9/06", "9/07", "9/08", "9/09", "9/10", "9/11"],
+    # 同一官方峰谷分时口径下的周内示意：未接入日级现货前各日取相同官方值
+    "avg_price": [_MX_AVG] * 7,
+    "peak_price": [_MX_PEAK] * 7,
+    "valley_price": [_MX_VALLEY] * 7,
 }
 
 PRICE_PROVINCE_COMPARE = {
-    "provinces": ["广东", "山东", "山西", "江苏"],
-    "peak": [0.823, 0.950, 0.780, 0.720],
-    "flat": [0.410, 0.380, 0.350, 0.365],
-    "valley": [0.200, 0.175, 0.220, 0.285],
+    # 蒙西为官方峰谷分时(220kV)；其余为省间对照示意，不参与本地优化
+    "provinces": ["蒙西", "广东", "山东", "山西"],
+    "peak": [_MX_PEAK, 0.823, 0.950, 0.780],
+    "flat": [round(_MX_ROW.flat, 4), 0.410, 0.380, 0.350],
+    "valley": [_MX_VALLEY, 0.200, 0.175, 0.220],
 }
 
 PRICE_STATS = {
-    "avg": 0.388,
-    "max": 0.823,
-    "max_time": "18:00",
-    "min": 0.200,
-    "min_time": "12:00",
-    "spread": 0.623,
-    "spread_rate": 311.5,
-    "negative_prob": 8.3,
-    "contract_vs_spot": -0.022,
+    "avg": _MX_AVG,
+    "max": _MX_PEAK,
+    "max_time": _MX_PEAK_HOUR,
+    "min": _MX_VALLEY,
+    "min_time": _MX_VALLEY_HOUR,
+    "spread": _MX_SPREAD,
+    "spread_rate": _MX_SPREAD_RATE,
+    "negative_prob": 0.0,
+    "contract_vs_spot": round(0.350 - _MX_AVG, 4),
+    "note": "代理购电峰谷分时口径；现货负电价概率需接入蒙西日级现货后另行统计",
 }
 
 # ---------------------------------------------------------------------------
@@ -268,43 +274,43 @@ LOAD_SCHEDULE = [
     {
         "period": "00:00-06:00",
         "type": "valley",
-        "price": "0.235-0.285",
-        "action": "保持部分训练任务，储能充电",
+        "price": f"{_MX_VALLEY:.3f}-{_MX_FLAT:.3f}",
+        "action": "00-03谷段保持训练任务，储能充电",
         "color": "#10b981",
     },
     {
         "period": "07:00-09:00",
         "type": "flat",
-        "price": "0.310-0.425",
-        "action": "早高峰逐步减少训练负荷",
+        "price": f"{_MX_FLAT:.3f}-{_MX_PEAK:.3f}",
+        "action": "06-07早峰逐步减少训练负荷",
         "color": "#f59e0b",
     },
     {
         "period": "10:00-14:00",
         "type": "solar",
-        "price": "0.200-0.310",
-        "action": "光伏大发，全部训练+批处理满负荷运行",
+        "price": f"{_MX_VALLEY:.3f}-{_MX_FLAT:.3f}",
+        "action": "11-15谷段叠加风光大发，训练+批处理满负荷",
         "color": "#00d4ff",
     },
     {
         "period": "15:00-17:00",
         "type": "ramp",
-        "price": "0.395-0.680",
-        "action": "晚高峰前压减训练，储能放电准备",
+        "price": f"{_MX_VALLEY:.3f}-{_MX_FLAT:.3f}",
+        "action": "晚峰前压减训练，储能放电准备",
         "color": "#f59e0b",
     },
     {
         "period": "18:00-20:00",
         "type": "peak",
-        "price": "0.650-0.823",
-        "action": "尖峰时段仅保留刚性负荷+最小制冷",
+        "price": f"{_MX_PEAK:.3f}",
+        "action": "晚峰时段仅保留刚性负荷+最小制冷",
         "color": "#ef4444",
     },
     {
         "period": "21:00-23:00",
         "type": "decline",
-        "price": "0.320-0.480",
-        "action": "电价回落，逐步恢复训练任务",
+        "price": f"{_MX_FLAT:.3f}-{_MX_PEAK:.3f}",
+        "action": "21点后电价回落，逐步恢复训练任务",
         "color": "#10b981",
     },
 ]
@@ -317,18 +323,24 @@ STRATEGY_MIX = [
     {
         "name": "年度中长期合约",
         "value": 55,
-        "price": 0.372,
+        "price": 0.350,
         "color": "#00d4ff",
-        "desc": "锁定基础负荷",
+        "desc": "锁定基础负荷，到户约0.33-0.36",
     },
-    {"name": "月度集中竞价", "value": 20, "price": 0.410, "color": "#ff6b35", "desc": "月度调整"},
-    {"name": "现货市场", "value": 15, "price": 0.388, "color": "#f59e0b", "desc": "灵活购电"},
+    {"name": "月度集中竞价", "value": 20, "price": 0.340, "color": "#ff6b35", "desc": "月度调整"},
     {
-        "name": "绿电交易",
+        "name": "现货市场",
+        "value": 15,
+        "price": 0.310,
+        "color": "#f59e0b",
+        "desc": "灵活购电(2025出清区间)",
+    },
+    {
+        "name": "绿电交易/直供",
         "value": 10,
-        "price": 0.484,
+        "price": 0.360,
         "color": "#10b981",
-        "desc": "含环境溢价0.046",
+        "desc": "绿电直供约0.36元/度",
     },
 ]
 
@@ -392,10 +404,10 @@ STRATEGY_BIDDING = {
 STRATEGY_REVENUE = {
     "arbitrage_daily": 52800,
     "arbitrage_desc": "37MW弹性负荷峰谷迁移",
-    "dr_monthly": 216000,
-    "dr_desc": "按每月4次×2h×37MW×2.7元保守估算",
-    "green_cost_monthly": 82800,
-    "green_desc": "10%绿电量×环境溢价0.046元/kWh",
+    "dr_monthly": 444000,
+    "dr_desc": "按每月4次×2h×37MW×1.5元/kWh(蒙西日前DR上限)估算",
+    "green_cost_monthly": 49860,
+    "green_desc": "10%绿电量×绿色电力环境价值0.0277元/kWh",
     "total_cost_per_kwh": 0.386,
     "baseline_cost_per_kwh": 0.425,
     "saving_rate": 9.2,
@@ -410,7 +422,7 @@ CONTRACTS = [
     {
         "name": "2026年度双边协商",
         "volume": 33700,
-        "price": 0.372,
+        "price": 0.350,
         "progress": 68,
         "type": "年度",
         "status": "执行中",
@@ -418,7 +430,7 @@ CONTRACTS = [
     {
         "name": "8月集中竞价",
         "volume": 6200,
-        "price": 0.410,
+        "price": 0.340,
         "progress": 100,
         "type": "月度",
         "status": "已成交",
@@ -426,7 +438,7 @@ CONTRACTS = [
     {
         "name": "9月集中竞价（申报中）",
         "volume": 12200,
-        "price": 0.405,
+        "price": 0.340,
         "progress": 20,
         "type": "月度",
         "status": "申报中",
@@ -434,7 +446,7 @@ CONTRACTS = [
     {
         "name": "绿电月度挂牌",
         "volume": 1380,
-        "price": 0.484,
+        "price": 0.360,
         "progress": 100,
         "type": "绿电",
         "status": "已成交",
@@ -476,8 +488,8 @@ GREEN_CHANNELS = [
     },
     {
         "name": "绿电交易",
-        "energy_price": 0.438,
-        "premium": 0.046,
+        "energy_price": 0.360,
+        "premium": 0.0277,
         "cert": "1张/千度",
         "advantage": "灵活、市场化",
         "scenario": "月度常态化采购",
@@ -486,7 +498,7 @@ GREEN_CHANNELS = [
     {
         "name": "绿证购买",
         "energy_price": None,
-        "premium": 5.43,
+        "premium": 7.76,
         "cert": "单独购买",
         "advantage": "最快补缺口",
         "scenario": "紧急合规",
@@ -546,17 +558,24 @@ DR_CAPABILITY = {
     "capacity": 37,
     "speed": "5分钟",
     "duration": "2-4小时",
-    "markets": ["广东需求响应", "虚拟电厂", "辅助服务调频"],
+    "markets": ["蒙西需求响应", "虚拟电厂", "辅助服务调频"],
     "flexible_load": "训练任务30MW + 批处理10MW + 制冷调节3.6MW",
 }
 
 DR_PROVINCES = [
     {
+        "province": "蒙西",
+        "peak_comp": 1.5,
+        "valley_comp": None,
+        "speed": "5-30分钟",
+        "status": "日前0.10-1.50元/kWh、紧急容量最高3元",
+    },
+    {
         "province": "广东",
         "peak_comp": 2.7,
         "valley_comp": 0.298,
         "speed": "5-30分钟",
-        "status": "三大运营商已接入",
+        "status": "省间对照",
     },
     {
         "province": "上海",
@@ -587,40 +606,40 @@ DR_HISTORY = [
         "type": "削峰",
         "period": "14:00-16:00",
         "capacity": 35,
-        "price": 2.7,
-        "revenue": 189000,
+        "price": 1.5,
+        "revenue": 105000,
     },
     {
         "date": "2026-08-05",
         "type": "削峰",
         "period": "15:00-17:00",
         "capacity": 32,
-        "price": 2.5,
-        "revenue": 160000,
+        "price": 1.4,
+        "revenue": 89600,
     },
     {
         "date": "2026-07-28",
         "type": "填谷",
         "period": "01:00-05:00",
         "capacity": 18,
-        "price": 0.298,
-        "revenue": 21456,
+        "price": 0.3,
+        "revenue": 21600,
     },
     {
         "date": "2026-07-20",
         "type": "削峰",
         "period": "14:00-16:00",
         "capacity": 30,
-        "price": 2.3,
-        "revenue": 138000,
+        "price": 1.3,
+        "revenue": 78000,
     },
     {
         "date": "2026-07-15",
         "type": "削峰",
         "period": "15:00-17:00",
         "capacity": 28,
-        "price": 2.0,
-        "revenue": 112000,
+        "price": 1.2,
+        "revenue": 67200,
     },
 ]
 
@@ -775,7 +794,7 @@ SETTLEMENT_PNL = [
         "name": "绿电溢价成本",
         "value": -240000,
         "positive": False,
-        "desc": "绿电环境溢价0.046元/kWh",
+        "desc": "绿色电力环境价值0.0277元/kWh",
     },
 ]
 
@@ -837,7 +856,7 @@ WORKBENCH_TASKS = [
         "status": "pending",
         "priority": "medium",
         "category": "需求响应",
-        "description": "调度机构发布削峰邀约37MW/2h，补偿2.7元/kWh，需确认是否参与",
+        "description": "蒙西调度发布日前削峰邀约37MW/2h，补偿上限1.5元/kWh，需确认是否参与",
         "assignee": "交易员-张明",
         "progress": 0,
     },
@@ -881,7 +900,7 @@ WORKBENCH_ALERTS = [
     {
         "level": "info",
         "title": "需求响应邀约",
-        "message": "收到8月17日削峰邀约37MW/2h，补偿2.7元/kWh，请于12:00前确认",
+        "message": "收到蒙西日前削峰邀约37MW/2h，补偿上限1.5元/kWh，请于12:00前确认",
         "time": "09:15",
     },
 ]
@@ -916,10 +935,10 @@ WORKBENCH_DECLARATION_STATUS = {
 }
 
 WORKBENCH_DAILY_REPORT = {
-    "date": "2026-08-15",
-    "day_ahead_avg": 0.388,
-    "peak_price": 0.823,
-    "valley_price": 0.200,
+    "date": "2026-09-11",
+    "day_ahead_avg": _MX_AVG,
+    "peak_price": _MX_PEAK,
+    "valley_price": _MX_VALLEY,
     "total_volume": 1700000,
     "total_cost": 800000,
     "unit_cost": 0.471,
@@ -928,7 +947,11 @@ WORKBENCH_DAILY_REPORT = {
     "dr_revenue": 0,
     "net_benefit": 10800,
     "green_ratio": 22.5,
-    "summary": "8月15日现货均价0.388元/kWh，峰谷价差0.623元。通过弹性负荷峰谷迁移实现套利收益5.28万元，但晚高峰偏差2%产生偏差费用4.2万元，净收益1.08万元。",
+    "summary": (
+        f"9月11日蒙西工商业代理购电分时(220kV)：峰{_MX_PEAK:.3f}、谷{_MX_VALLEY:.3f}元/kWh，"
+        f"峰谷价差{_MX_SPREAD:.3f}元。弹性负荷向谷段(00-03、11-15)迁移套利，晚峰(18-21)"
+        "偏差2%产生偏差费用，净收益以优化器实际计算为准。"
+    ),
 }
 
 WORKBENCH_LOGS = [
@@ -936,14 +959,14 @@ WORKBENCH_LOGS = [
         "time": "09:32:15",
         "operator": "张明",
         "action": "提交日前申报草稿",
-        "detail": "申报电量1860MWh，均价0.386元/kWh",
+        "detail": "申报电量1860MWh，均价0.424元/kWh(蒙西分时口径)",
         "type": "submit",
     },
     {
         "time": "09:15:03",
         "operator": "系统",
         "action": "收到需求响应邀约",
-        "detail": "8月17日削峰37MW/2h，补偿2.7元/kWh",
+        "detail": "蒙西日前削峰邀约37MW/2h，补偿上限1.5元/kWh",
         "type": "alert",
     },
     {
@@ -1054,7 +1077,7 @@ _feishu_messages: list[dict[str, Any]] = [
         "id": "m002",
         "sender": "电力市场交易专员",
         "sender_type": "agent",
-        "content": "今日日前均价0.388元/kWh，峰谷价差0.623元。10:00-14:00光伏低谷时段建议满负荷运行训练任务，18:00-20:00尖峰压减弹性负荷。",
+        "content": f"今日蒙西工商业分时(220kV)：峰{_MX_PEAK:.3f}、平{_MX_FLAT:.3f}、谷{_MX_VALLEY:.3f}元/kWh，峰谷价差{_MX_SPREAD:.3f}元。11:00-15:00谷段叠加风光大发建议满跑训练，18:00-21:00峰段压减弹性负荷。",
         "time": "08:05:12",
         "agent_key": "trading",
     },
@@ -1090,13 +1113,13 @@ _AGENT_REPLIES: dict[str, list[tuple[list[str], str]]] = {
         ),
         (
             ["补贴", "试点", "奖励"],
-            "广东省2026年数据中心节能降碳试点补贴：PUE降至1.25以下可获500万元奖励；绿电消纳比例超35%可获200万元奖励。申报截止9月30日，需要我协助准备申报材料吗？",
+            "内蒙古准入口径：新建大型数据中心PUE严格≤1.2、有序腾退年均PUE>1.5；和林格尔集群双准入要求PUE≤1.2且绿电占比≥80%。合作方世纪互联乌兰察布示范项目PUE<1.2、绿电100%。需要我对照做准入差距评估吗？",
         ),
     ],
     "green": [
         (
             ["绿电", "采购", "买", "补购", "渠道", "划算"],
-            "当前绿电采购渠道对比：1) 绿电直连0.35+0.03元/度（长期最优）；2) 绿电交易0.438+0.046元/度（月度常态化）；3) 绿证5.43元/张（紧急补缺口）。当前缺口7.5pp，建议8月先用绿证补购2.7万张（约14.7万元），9月起增加绿电交易签约。通过虚拟电厂聚合还可参与跨省绿电交易。",
+            "蒙西绿电采购渠道对比：1) 绿电直供约0.36元/度（长期最优，2026年单一/多用户绿电直连方案已落地）；2) 绿电交易/月度挂牌约0.36元/度；3) 绿证约7.76元/张(2026Q1均价，1张=1MWh，紧急补缺口)。当前缺口7.5pp，可先用绿证补购，再逐步提高绿电直供签约比例。",
         ),
         (
             ["光伏", "分布式", "自发自用"],
@@ -1104,7 +1127,7 @@ _AGENT_REPLIES: dict[str, list[tuple[list[str], str]]] = {
         ),
         (
             ["ppa", "合同", "签约"],
-            "建议PPA签约策略：年度长协锁定55%基础负荷（0.372元），月度竞价20%灵活调整（0.410元），绿电交易10%（0.484元含溢价），现货敞口控制在15%以内。9月月度竞价8月20日截止，建议申报1.22亿kWh。",
+            "建议PPA签约策略（蒙西口径）：年度长协锁定55%基础负荷（到户约0.35元），月度竞价20%灵活调整（约0.34元），绿电直供/交易10%（约0.36元），现货敞口控制在15%以内。煤电基准/机制电价0.2829元可作长协锚点。",
         ),
     ],
     "efficiency": [
@@ -1118,13 +1141,13 @@ _AGENT_REPLIES: dict[str, list[tuple[list[str], str]]] = {
         ),
         (
             ["制冷", "空调", "温度"],
-            "制冷调度建议：10:00-14:00光伏低谷电价0.20-0.31元，冷水机组满负荷运行蓄冷；18:00-20:00尖峰0.65-0.82元，靠蓄冷供冷减少冷机用电。可转移制冷负荷约3.6MW，单次峰谷节省约4000元。",
+            f"制冷调度建议（蒙西分时）：11:00-15:00谷段{_MX_VALLEY:.3f}元，冷水机组满负荷蓄冷；18:00-21:00峰段{_MX_PEAK:.3f}元，靠蓄冷供冷减少冷机用电。可转移制冷负荷约3.6MW，单次峰谷节省以优化器实际结果为准。",
         ),
     ],
     "trading": [
         (
             ["购电", "比例", "结构", "长协"],
-            "建议购电结构：年度长协锁定55%基础负荷（0.372元/kWh），月度竞价20%灵活调整（0.410元），绿电交易10%（0.484元含溢价），现货敞口控制在15%以内。新负荷上线后按同比例扩容，若新增20MW训练负荷，年长协电量需增加约1.1亿kWh。9月月度竞价8月20日截止。",
+            "建议购电结构（蒙西）：年度长协锁定55%基础负荷（到户约0.35元/kWh），月度竞价20%（约0.34元），绿电直供/交易10%（约0.36元），现货敞口控制在15%以内。新负荷上线按同比例扩容，新增20MW训练负荷需相应增加年长协电量。",
         ),
         (
             ["套利", "峰谷", "赚"],
@@ -1132,11 +1155,11 @@ _AGENT_REPLIES: dict[str, list[tuple[list[str], str]]] = {
         ),
         (
             ["申报", "策略", "明天", "日前", "96点", "曲线"],
-            "明日申报建议：低谷10:00-14:00（0.20-0.31元）满额申报弹性负荷108MW安排全部训练；尖峰18:00-20:00（0.65-0.82元）仅申报刚性62-63MW暂停训练；平段申报50%弹性。96点曲线按此分段填报，注意实际偏差控制在±3%以内，当前偏差率2.0%。预计日度电费节省约5.3万元。",
+            f"明日申报建议（蒙西分时）：谷段00-03与11-15（{_MX_VALLEY:.3f}元）满额安排弹性训练负荷；峰段18-21（{_MX_PEAK:.3f}元）仅保留刚性62-63MW暂停训练；平段（{_MX_FLAT:.3f}元）安排50%弹性。96点曲线按此分段填报，偏差控制在±3%以内，节省金额以优化器实际结果为准。",
         ),
         (
             ["电价", "价格", "行情"],
-            "今日广东现货：日前均价0.388元/kWh（-2.3%），最高0.823元（18:00），最低0.200元（12:00），峰谷价差0.623元。月度合约0.410元。10:00-14:00是低价窗口适合跑训练，18:00-20:00建议压减负荷。",
+            f"今日蒙西工商业代理购电分时(220kV)：峰{_MX_PEAK:.3f}元(18-21、06-07)、平{_MX_FLAT:.3f}元、谷{_MX_VALLEY:.3f}元(00-03、11-15)，峰谷价差{_MX_SPREAD:.3f}元；数据中心综合到户0.33-0.36元。现货方面2025年出清均价火电0.3585、风电0.1624元，申报上限1.5元。11-15谷段适合跑训练，18-21峰段压减负荷。",
         ),
     ],
     "finance": [
@@ -1160,7 +1183,7 @@ _AGENT_REPLIES: dict[str, list[tuple[list[str], str]]] = {
         ),
         (
             ["需求响应", "削峰", "邀约"],
-            "今日收到8月17日削峰邀约37MW/2h，补偿2.7元/kWh。单次收益=37×2000×2.7=19.98万元。建议参与：17:30开始迁移训练任务，18:00-20:00仅保留刚性负荷+最小制冷，20:00后逐步恢复。",
+            "今日收到蒙西日前削峰邀约37MW/2h，补偿上限1.5元/kWh，单次收益上限=37×2000×1.5=11.1万元（紧急容量最高3元/kWh、最低3MW起报）。建议参与：峰段前迁移训练任务，18:00-21:00仅保留刚性负荷+最小制冷，峰段后逐步恢复。",
         ),
         (
             ["ai", "预测", "模型"],

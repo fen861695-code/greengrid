@@ -51,6 +51,40 @@ def test_small_wind_season_with_jianfeng_shengu() -> None:
     assert curve["price_yuan_kwh"][13] < valley_normal
 
 
+def test_july_2026_table_matches_published_exactly() -> None:
+    # 2026-07 期（小风季，最新完整月表）逐分对齐官方公告
+    curve = domestic_tariff.tariff_curve("two_220kv", month=7, points=24)
+    by_hour = dict(zip(curve["labels"], curve["price_yuan_kwh"], strict=True))
+    assert by_hour["06:00"] == pytest.approx(0.602641, abs=1e-6)  # 普通峰
+    assert by_hour["19:00"] == pytest.approx(0.699784, abs=1e-6)  # 尖峰
+    assert by_hour["11:00"] == pytest.approx(0.255701, abs=1e-6)  # 普通谷
+    assert by_hour["13:00"] == pytest.approx(0.227946, abs=1e-6)  # 深谷
+    assert curve["july_table_crosscheck_ok"] is True
+    assert curve["table_month"] == 7
+    assert curve["energy_component_yuan_kwh"] == pytest.approx(0.3154, abs=1e-9)
+
+
+def test_jianfeng_shengu_only_float_energy_component() -> None:
+    # 回归：尖峰/深谷只浮动代理购电电量分量，固定分量不乘 1.2/0.8
+    prices, levels = domestic_tariff.build_series(0.432325, 0.3154, month=7, points=24)
+    fixed = 0.432325 - 0.3154
+    assert levels[19] == "jianfeng" and levels[13] == "shengu"
+    assert prices[19] == pytest.approx(fixed + 0.3154 * 1.54 * 1.2, abs=1e-6)
+    assert prices[13] == pytest.approx(fixed + 0.3154 * 0.44 * 0.8, abs=1e-6)
+
+
+def test_period_table_selection_by_month() -> None:
+    # 期表按风季选：小风季 6-8 月用 7 月期，大风季（含 9 月）用 4 月期
+    _, tm_apr = domestic_tariff.tariff_row_for_month("two_220kv", 4)
+    _, tm_sep = domestic_tariff.tariff_row_for_month("two_220kv", 9)
+    _, tm_dec = domestic_tariff.tariff_row_for_month("two_220kv", 12)
+    _, tm_jun = domestic_tariff.tariff_row_for_month("two_220kv", 6)
+    _, tm_jul = domestic_tariff.tariff_row_for_month("two_220kv", 7)
+    _, tm_aug = domestic_tariff.tariff_row_for_month("two_220kv", 8)
+    assert tm_apr == 4 and tm_sep == 4 and tm_dec == 4
+    assert tm_jun == 7 and tm_jul == 7 and tm_aug == 7
+
+
 def test_96_point_curve() -> None:
     curve = domestic_tariff.tariff_curve("two_110kv", month=1, points=96)
     assert len(curve["price_yuan_kwh"]) == 96
@@ -116,7 +150,7 @@ def test_workload_day_slice() -> None:
     assert all(0 <= r["total_mw"] <= 100.0001 for r in day["records_for_registry"])
     with pytest.raises(ValueError):
         public_data.workload_day("alibaba_1", 99999)
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="未知任务轨迹来源"):
         public_data.workload_day("unknown")
 
 
@@ -205,7 +239,8 @@ async def test_tariff_apply_loads_public_price_into_registry(api_client) -> None
     )
     assert opt.status_code == 200
     result = opt.json()
-    assert result["source"] == "live" and result["period_count"] == 24
+    assert result["source"] == "live+sample"  # 电价 live + 负荷示例兜底
+    assert result["period_count"] == 24
 
 
 @requires_public

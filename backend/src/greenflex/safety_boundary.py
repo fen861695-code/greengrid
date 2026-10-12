@@ -407,7 +407,8 @@ def review_storage(
                 _result(
                     _rule("storage_soc_hard"),
                     False,
-                    f"{len(hard_bad)}个时段SOC越过硬保护带{lo_h:g}%~{hi_h:g}%（如{hard_bad[:3]}）",
+                    f"{len(hard_bad)}个时段SOC越过硬保护带{lo_h:g}%~{hi_h:g}%"
+                    f"（如{'、'.join(f'{x:g}%' for x in hard_bad[:3])}）",
                     "过充过放损伤电池且触发BMS保护，调整充放计划",
                 )
             )
@@ -451,7 +452,14 @@ def review_storage(
                 not viol,
                 "各时段放电均不超过本地负荷"
                 if not viol
-                else f"{len(viol)}个时段放电超过本地负荷（如{viol[:2]}）",
+                else (
+                    f"{len(viol)}个时段放电超过本地负荷（如"
+                    + "；".join(
+                        f"第{v['period']}时段放{v['discharge_mw']:g}MW>负荷{v['load_mw']:g}MW"
+                        for v in viol[:2]
+                    )
+                    + "）"
+                ),
                 "PCC点将反送，按同时刻负荷限制放电功率或改为充电",
                 extra={"violations": viol[:8]} if viol else None,
             )
@@ -499,7 +507,15 @@ def review_grid_backfeed(
                 not back,
                 "各时段净负荷≥0，不向公网反送"
                 if not back
-                else f"{len(back)}个时段新能源+储放大于负荷（如{back[:2]}）",
+                else (
+                    f"{len(back)}个时段新能源+储放大于负荷（如"
+                    + "；".join(
+                        f"第{v['period']}时段净负荷{v['net_load_mw']:g}MW，"
+                        f"需削减或储存{v['curtail_or_store_mw']:g}MW"
+                        for v in back[:2]
+                    )
+                    + "）"
+                ),
                 "非连续现货区禁止反送：削减新能源出力、增加储能充电或时移算力来消纳",
                 extra={"violations": back[:8]} if back else None,
             )

@@ -70,6 +70,9 @@ def test_storage_backfeed_blocks():
     (bf,) = [c for c in checks if c["key"] == "storage_backfeed"]
     assert bf["level"] == "block"
     assert bf["violations"]
+    # 展示给用户的证据必须是中文人话，禁止泄漏 Python 字典 repr
+    assert "{" not in bf["actual"]
+    assert "第0时段放8MW>负荷5MW" in bf["actual"]
 
 
 # ---------- grid / direct supply ----------
@@ -82,6 +85,8 @@ def test_grid_backfeed_blocks_in_non_spot_region():
     (bf,) = [c for c in checks if c["key"] == "grid_no_backfeed"]
     assert bf["level"] == "block"
     assert bf["violations"][0]["curtail_or_store_mw"] == 20
+    assert "{" not in bf["actual"]
+    assert "净负荷" in bf["actual"]
 
 
 def test_grid_surplus_ok_in_continuous_spot_region():

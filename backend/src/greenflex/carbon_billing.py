@@ -68,13 +68,18 @@ def resolve_factor(
     """省级优先 → 区域 → 全国；返回因子与取值层级（不静默降级，层级写清楚）。"""
     rows = public_data.china_carbon_factors()
     if province:
+        # 归一化：兼容"广东省/广东 "等用户输入（官方表用短名"广东"）
+        def _norm(x: str) -> str:
+            return x.strip().removesuffix("省").removesuffix("市").strip()
+
+        want = _norm(province)
         for r in rows:
-            if r["level"] == "province" and r["name"] == province:
+            if r["level"] == "province" and _norm(r["name"]) == want:
                 return {
                     "factor": r["factor_kgco2_per_kwh"],
                     "level": "province",
-                    "level_zh": f"省级因子（{province}）",
-                    "name": province,
+                    "level_zh": f"省级因子（{r['name']}）",
+                    "name": r["name"],
                 }
         raise CarbonBillingError(f"官方因子表中没有省级数据：{province}（请改用区域或全国口径）")
     if region:

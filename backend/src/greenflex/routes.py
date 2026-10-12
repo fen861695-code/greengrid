@@ -7,13 +7,24 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from greenflex import (
+    autopilot,
     capability_profile,
     carbon_billing,
     domestic_tariff,
@@ -22,10 +33,13 @@ from greenflex import (
     energy_review,
     forecasting,
     green_cert_ledger,
+    mengxi_public,
     microgrid_balance,
     public_data,
+    rolling_dispatch,
     safety_boundary,
     settlement_review,
+    spot_report,
     storage_strategy,
 )
 from greenflex.ai_act_compliance import (
@@ -496,6 +510,458 @@ async def feishu_ask(req: _FeishuAskRequest) -> dict[str, Any]:
     }
 
 
+# ---- Global Feishu actions: push to group / approval / task / doc / base ---
+# Every action renders a structured interactive card into the real Feishu group
+# when the live bridge is configured; otherwise it is recorded in the local
+# in-memory stream and returned as a simulated receipt (demos never break).
+
+_FEISHU_ACTION_META: dict[str, tuple[str, str, str]] = {
+    # kind: (中文动作名, 卡片头颜色, 图标)
+    "group": ("群推送", "blue", "[推]"),
+    "approval": ("发起审批", "red", "[审]"),
+    "task": ("创建飞书任务", "turquoise", "[务]"),
+    "doc": ("生成飞书文档", "green", "[档]"),
+    "base": ("写入多维表台账", "purple", "[账]"),
+}
+
+
+class _FeishuPushRequest(BaseModel):
+    text: str
+
+
+class _FeishuActionRequest(BaseModel):
+    kind: str
+    title: str
+    summary: str = ""
+    fields: list[list[str]] = []
+    due_ms: int | None = None
+    source_page: str = ""
+
+
+def _build_action_card(
+    kind: str, title: str, summary: str, fields: list[list[str]]
+) -> dict[str, Any]:
+    """Build a classic-schema Feishu interactive card for a system action."""
+    meta = _FEISHU_ACTION_META[kind]
+    elements: list[dict[str, Any]] = []
+    if summary.strip():
+        elements.append(
+            {"tag": "div", "text": {"tag": "lark_md", "content": summary.strip()[:1200]}}
+        )
+    pair_lines = [f"**{str(k)[:40]}**: {str(v)[:120]}" for k, v in fields[:12] if str(k).strip()]
+    if pair_lines:
+        if elements:
+            elements.append({"tag": "hr"})
+        elements.append(
+            {"tag": "div", "text": {"tag": "lark_md", "content": "\n".join(pair_lines)}}
+        )
+    elements.append({"tag": "hr"})
+    stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    elements.append(
+        {
+            "tag": "note",
+            "elements": [
+                {
+                    "tag": "plain_text",
+                    "content": f"GreenGrid 算电协同平台 · {meta[0]} · {stamp}",
+                }
+            ],
+        }
+    )
+    return {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "template": meta[1],
+            "title": {"tag": "plain_text", "content": f"{meta[2]} {title[:60]}"},
+        },
+        "elements": elements,
+    }
+
+
+@router.post("/electricity/feishu/push")
+async def feishu_push(req: _FeishuPushRequest) -> dict[str, Any]:
+    """Push a plain-text message to the Feishu group (simulated fallback)."""
+    text = req.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="text 不能为空")
+    bridge = FeishuLiveBridge()
+    message_id = await asyncio.to_thread(bridge.push_text, text[:2000])
+    mode = "live" if message_id else "simulated"
+    recorded = electricity.feishu_send_message("GreenGrid", text[:2000], sender_type="system")
+    return {
+        "delivered": bool(message_id),
+        "mode": mode,
+        "message_id": message_id,
+        "recorded": recorded,
+    }
+
+
+def _fields_to_text(fields: list[list[str]]) -> str:
+    return "\n".join(f"- {str(k)[:40]}: {str(v)[:200]}" for k, v in fields if str(k).strip())
+
+
+@router.post("/electricity/feishu/action")
+async def feishu_action(req: _FeishuActionRequest) -> dict[str, Any]:
+    """Render a result as a Feishu card AND really create task/doc/ledger when asked.
+
+    - group/approval: interactive card pushed to the group (approval instance
+      needs a pre-defined approval code in the admin console, so it stays a card).
+    - task/doc/base: a REAL Feishu task / cloud document / bitable row is created,
+      then a card with the object link is pushed. Everything degrades to a local
+      recorded message when the live bridge is not configured.
+    """
+    kind = req.kind.strip()
+    if kind not in _FEISHU_ACTION_META:
+        raise HTTPException(status_code=422, detail=f"不支持的飞书动作类型: {kind}")
+    label = _FEISHU_ACTION_META[kind][0]
+    title = req.title.strip() or label
+    fields = list(req.fields)
+    bridge = FeishuLiveBridge()
+    created: dict[str, Any] | None = None
+    body_text = "\n".join(x for x in [req.summary.strip(), _fields_to_text(fields)] if x)
+    if kind == "task":
+        created = await asyncio.to_thread(bridge.create_task, title, body_text, req.due_ms)
+    elif kind == "doc":
+        md = f"# {title}\n\n{req.summary.strip()}\n\n"
+        if fields:
+            md += "\n".join(f"- **{k}**: {v}" for k, v in fields if str(k).strip())
+        created = await asyncio.to_thread(bridge.create_markdown_doc, title, md)
+    elif kind == "base":
+        created = await asyncio.to_thread(
+            bridge.add_ledger_record, label, title, body_text, req.source_page
+        )
+    if created and created.get("url"):
+        fields = [*fields, ["飞书链接", created["url"]]]
+    card = _build_action_card(kind, title, req.summary, fields)
+    message_id = await asyncio.to_thread(bridge.push_card, card)
+    live = bool(message_id or created)
+    mode = "live" if live else "simulated"
+    flat = f"{label}: {title}"
+    if req.summary.strip():
+        flat += f"\n{req.summary.strip()[:500]}"
+    recorded = electricity.feishu_send_message("GreenGrid", flat, sender_type="system")
+    if mode == "live":
+        if created:
+            note = f"已在飞书真实创建{label}并推送卡片到群"
+        else:
+            note = "已推送到真实飞书群"
+    else:
+        note = (
+            "当前未接通真实飞书(离线演示), 已记录到本地消息流; 配置 lark-cli 登录态后自动创建/推群"
+        )
+    return {
+        "delivered": live,
+        "mode": mode,
+        "kind": kind,
+        "action_label": label,
+        "message_id": message_id,
+        "created": created,
+        "recorded": recorded,
+        "note": note,
+    }
+
+
+class _FeishuTaskRequest(BaseModel):
+    title: str
+    description: str = ""
+    due_ms: int | None = None
+
+
+class _FeishuDocRequest(BaseModel):
+    title: str
+    markdown: str = ""
+
+
+class _FeishuLedgerRequest(BaseModel):
+    action: str
+    title: str
+    summary: str = ""
+    source_page: str = ""
+
+
+class _FeishuEventRequest(BaseModel):
+    title: str
+    start_ms: int
+    end_ms: int | None = None
+    description: str = ""
+
+
+class _FeishuRelayRequest(BaseModel):
+    question: str
+    agent_keys: list[str] | None = None
+
+
+@router.post("/electricity/feishu/create-task")
+async def feishu_create_task(req: _FeishuTaskRequest) -> dict[str, Any]:
+    title = req.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="title 不能为空")
+    bridge = FeishuLiveBridge()
+    created = await asyncio.to_thread(bridge.create_task, title, req.description, req.due_ms)
+    return {"mode": "live" if created else "simulated", "created": created}
+
+
+@router.post("/electricity/feishu/create-doc")
+async def feishu_create_doc(req: _FeishuDocRequest) -> dict[str, Any]:
+    title = req.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="title 不能为空")
+    md = req.markdown.strip() or f"# {title}\n\n（由 GreenGrid 生成，请补充内容）"
+    bridge = FeishuLiveBridge()
+    created = await asyncio.to_thread(bridge.create_markdown_doc, title, md)
+    return {"mode": "live" if created else "simulated", "created": created}
+
+
+@router.post("/electricity/feishu/ledger")
+async def feishu_ledger(req: _FeishuLedgerRequest) -> dict[str, Any]:
+    title = req.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="title 不能为空")
+    bridge = FeishuLiveBridge()
+    created = await asyncio.to_thread(
+        bridge.add_ledger_record,
+        req.action.strip() or "协同记录",
+        title,
+        req.summary,
+        req.source_page,
+    )
+    return {"mode": "live" if created else "simulated", "created": created}
+
+
+@router.post("/electricity/feishu/calendar-event")
+async def feishu_calendar_event(req: _FeishuEventRequest) -> dict[str, Any]:
+    title = req.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="title 不能为空")
+    if req.start_ms <= 0:
+        raise HTTPException(status_code=422, detail="start_ms 非法")
+    bridge = FeishuLiveBridge()
+    created = await asyncio.to_thread(
+        bridge.create_calendar_event,
+        title,
+        req.start_ms,
+        req.end_ms,
+        req.description,
+    )
+    return {"mode": "live" if created else "simulated", "created": created}
+
+
+@router.get("/electricity/feishu/group-messages")
+async def feishu_group_messages(limit: int = 15) -> dict[str, Any]:
+    """Pull the latest REAL messages from the configured Feishu group."""
+    bridge = FeishuLiveBridge()
+    msgs = await asyncio.to_thread(bridge.list_chat_messages, limit)
+    return {"mode": "live" if msgs else "simulated", "messages": msgs}
+
+
+@router.post("/electricity/feishu/relay")
+async def feishu_relay(req: _FeishuRelayRequest) -> dict[str, Any]:
+    """Multi-agent huddle: ask up to 3 experts in turn and compile one report."""
+    question = req.question.strip()
+    if not question:
+        raise HTTPException(status_code=422, detail="question 不能为空")
+    keys = req.agent_keys or []
+    valid = {a["key"]: a for a in electricity.FEISHU_AGENTS}
+    keys = [k for k in keys if k in valid][:3]
+    if not keys:
+        primary = _route_question(question)
+        keys = [k for k in dict.fromkeys([primary, "compliance"]) if k in valid][:3]
+    bridge = FeishuLiveBridge()
+    rounds: list[dict[str, Any]] = []
+    sources: set[str] = set()
+    for key in keys:
+        agent = valid[key]
+        live = await asyncio.to_thread(bridge.ask, key, agent["name"], question)
+        if live is not None:
+            reply, src = live.reply, "live"
+            sources.add("live")
+        else:
+            reply, src = electricity.feishu_agent_reply(key, question), "simulated"
+            sources.add("simulated")
+        electricity.feishu_send_message(agent["name"], reply, sender_type="agent", agent_key=key)
+        rounds.append({"agent": agent, "reply": reply, "source": src})
+    # Compile a huddle card and push it to the group
+    elements: list[dict[str, Any]] = [
+        {"tag": "div", "text": {"tag": "lark_md", "content": f"**会商议题**: {question[:300]}"}},
+        {"tag": "hr"},
+    ]
+    for r in rounds:
+        elements.append(
+            {
+                "tag": "div",
+                "text": {
+                    "tag": "lark_md",
+                    "content": f"**{r['agent']['icon']} {r['agent']['name']}**: {r['reply'][:800]}",
+                },
+            }
+        )
+    card = {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "template": "indigo",
+            "title": {"tag": "plain_text", "content": f"[商会] 多智能体会商 · {len(rounds)}位专家"},
+        },
+        "elements": elements,
+    }
+    message_id = await asyncio.to_thread(bridge.push_card, card)
+    return {
+        "rounds": rounds,
+        "mode": "live" if "live" in sources or message_id else "simulated",
+        "message_id": message_id,
+        "messages": electricity.feishu_get_messages(),
+    }
+
+
+@router.post("/electricity/feishu/morning-brief")
+async def feishu_morning_brief() -> dict[str, Any]:
+    """Assemble a daily operations brief from REAL system data and push it."""
+    ov = electricity.MARKET_OVERVIEW
+    tasks = electricity.WORKBENCH_TASKS
+    snap = registry.snapshot()
+    live_n = snap.get("live_count", 0)
+    sim_n = snap.get("simulated_count", 0)
+    todo = [t for t in tasks if str(t.get("status")) not in ("done", "completed")][:5]
+    today = datetime.now().strftime("%Y-%m-%d %H:%M")
+    lines = [
+        f"**GreenGrid 经营晨报** · {today}",
+        f"日前均价 {ov.get('day_ahead_avg', '—')} 元/kWh，"
+        f"峰 {ov.get('peak_price', '—')} / 谷 {ov.get('valley_price', '—')}，"
+        f"峰谷价差 {ov.get('spread', '—')}",
+        f"绿证价格 {ov.get('green_cert_price', '—')} 元/张",
+        f"数据接入：真实 {live_n} 项 · 模拟 {sim_n} 项",
+        f"今日待办 {len(todo)} 项：",
+    ]
+    for t in todo:
+        lines.append(
+            f"- [{t.get('priority', '')}] {t.get('title', '')}（截止 {t.get('deadline', '')}）"
+        )
+    brief_md = "\n".join(lines)
+    card = {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "template": "blue",
+            "title": {"tag": "plain_text", "content": "GreenGrid 经营晨报"},
+        },
+        "elements": [
+            {"tag": "div", "text": {"tag": "lark_md", "content": brief_md[:3000]}},
+            {
+                "tag": "note",
+                "elements": [
+                    {
+                        "tag": "plain_text",
+                        "content": "数字全部来自系统真实接口 · GreenGrid 算电协同平台",
+                    }
+                ],
+            },
+        ],
+    }
+    bridge = FeishuLiveBridge()
+    message_id = await asyncio.to_thread(bridge.push_card, card)
+    recorded = electricity.feishu_send_message("GreenGrid", brief_md, sender_type="system")
+    return {
+        "mode": "live" if message_id else "simulated",
+        "message_id": message_id,
+        "brief": brief_md,
+        "recorded": recorded,
+    }
+
+
+# ---------------------------------------------------------------------------
+# AutoPilot: one-click / schedulable closed loop (ingest -> forecast ->
+# optimize -> storage -> safety -> rule-engine actions -> Feishu notify)
+# ---------------------------------------------------------------------------
+
+
+class _AutoPilotRunRequest(BaseModel):
+    green_weight: float = 0.05
+    rule_params: dict[str, Any] | None = None
+    forecast_date: str | None = None
+    forecast_source: str | None = "google"
+    green_override: list[float] | None = None
+    price_source: str = "mengxi"
+    notify: bool = False
+
+
+class _AutoPilotNotifyRequest(BaseModel):
+    run_id: str
+
+
+@router.get("/electricity/autopilot/rules")
+async def autopilot_rules() -> dict[str, Any]:
+    """Rule templates, default thresholds and the policy/paper basis."""
+    return {
+        "defaults": autopilot.DEFAULT_RULE_PARAMS,
+        "policy_basis": autopilot.POLICY_BASIS,
+    }
+
+
+def _autopilot_card(run: dict[str, Any]) -> dict[str, Any]:
+    md = autopilot.run_to_markdown(run)
+    return {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "template": "turquoise",
+            "title": {"tag": "plain_text", "content": "GreenGrid 自动驾驶运行报告"},
+        },
+        "elements": [
+            {
+                "tag": "div",
+                "text": {"tag": "lark_md", "content": md.replace("#", "").strip()[:3000]},
+            },
+            {
+                "tag": "note",
+                "elements": [
+                    {
+                        "tag": "plain_text",
+                        "content": "全流程自动编排 · 数字由真实曲线现算 · GreenGrid",
+                    }
+                ],
+            },
+        ],
+    }
+
+
+@router.post("/electricity/autopilot/run")
+async def autopilot_run(req: _AutoPilotRunRequest) -> dict[str, Any]:
+    """Run the full automation loop once and (optionally) push it to Feishu."""
+    if not -1.0 <= req.green_weight <= 1.0:
+        raise DomainError("bad_green_weight", "绿电权重需在 -1~1 之间", 422)
+    run = autopilot.run_autopilot(
+        green_weight=req.green_weight,
+        rule_params=req.rule_params,
+        forecast_date=req.forecast_date,
+        forecast_source=req.forecast_source,
+        green_override=req.green_override,
+        price_source=req.price_source,
+    )
+    pushed: dict[str, Any] | None = None
+    if req.notify:
+        bridge = FeishuLiveBridge()
+        message_id = await asyncio.to_thread(bridge.push_card, _autopilot_card(run))
+        pushed = {"mode": "live" if message_id else "simulated", "message_id": message_id}
+    run["pushed"] = pushed
+    return run
+
+
+@router.get("/electricity/autopilot/runs")
+async def autopilot_runs(limit: int = 20) -> dict[str, Any]:
+    return {"runs": autopilot.list_runs(limit)}
+
+
+@router.post("/electricity/autopilot/notify")
+async def autopilot_notify(req: _AutoPilotNotifyRequest) -> dict[str, Any]:
+    run = autopilot.get_run(req.run_id)
+    if run is None:
+        raise DomainError("run_not_found", f"找不到运行记录：{req.run_id}", 404)
+    bridge = FeishuLiveBridge()
+    message_id = await asyncio.to_thread(bridge.push_card, _autopilot_card(run))
+    return {
+        "mode": "live" if message_id else "simulated",
+        "message_id": message_id,
+        "run_id": req.run_id,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Compute-power coordination: data-source status, CSV import, day-ahead
 # optimization and workload flexibility (batch-1 landing upgrade)
@@ -745,6 +1211,140 @@ async def public_de_price_apply(req: _DePriceApplyRequest) -> dict[str, Any]:
         note="国外公开市场数据，仅用于算法极端场景验证",
     )
     return {"ok": True, "day": day, "status": registry.snapshot()}
+
+
+@router.get("/electricity/public-data/shandong-spot/meta")
+async def public_shandong_spot_meta() -> dict[str, Any]:
+    """Provenance/selectable range of the domestic (Shandong) spot day-ahead series."""
+    if not public_data.shandong_spot_meta().get("available"):
+        raise DomainError("public_data_missing", "山东现货公开数据缺失（public_data/prices）", 404)
+    return public_data.shandong_spot_meta()
+
+
+@router.get("/electricity/public-data/shandong-spot")
+async def public_shandong_spot(date: str) -> dict[str, Any]:
+    """Preview one day of real Shandong day-ahead spot price (domestic)."""
+    try:
+        return public_data.shandong_dayahead_day(date)
+    except public_data.PublicDataMissingError as exc:
+        raise DomainError("public_data_missing", str(exc), 404) from exc
+    except ValueError as exc:
+        raise DomainError("bad_price_params", str(exc), 422) from exc
+
+
+class _ShandongSpotApplyRequest(BaseModel):
+    date: str
+
+
+@router.post("/electricity/public-data/shandong-spot-apply")
+async def public_shandong_spot_apply(req: _ShandongSpotApplyRequest) -> dict[str, Any]:
+    """Load a real domestic day-ahead spot curve into the price_curve domain."""
+    try:
+        day = public_data.shandong_dayahead_day(req.date)
+    except public_data.PublicDataMissingError as exc:
+        raise DomainError("public_data_missing", str(exc), 404) from exc
+    except ValueError as exc:
+        raise DomainError("bad_price_params", str(exc), 422) from exc
+    records = [
+        {"timestamp": day["hours"][t], "price_yuan_kwh": day["price_yuan_kwh"][t]}
+        for t in range(24)
+    ]
+    registry.mark_imported(
+        "price_curve",
+        records,
+        source_file=f"山东现货日前电价·{req.date}（国内公开）",
+        updated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        source="public",
+        note="山东电力现货市场日前出清公开曲线，非企业结算价",
+    )
+    return {"ok": True, "day": day, "status": registry.snapshot()}
+
+
+# ---- 国内现货日报自动接入（收件箱解析/直链下载/载入） ----
+class _SpotFetchRequest(BaseModel):
+    url: str
+    filename: str | None = None
+    cookie: str | None = None
+    referer: str | None = None
+
+
+class _SpotApplyRequest(BaseModel):
+    filename: str
+
+
+@router.get("/electricity/spot/inbox")
+async def spot_inbox() -> dict[str, Any]:
+    """扫描现货日报收件箱，列出每份文件的解析情况。"""
+    return {"inbox_dir": str(spot_report.INBOX_DIR), "files": spot_report.scan_inbox()}
+
+
+@router.post("/electricity/spot/fetch")
+async def spot_fetch(req: _SpotFetchRequest) -> dict[str, Any]:
+    """从直链下载一份现货日报到收件箱（被反爬拦截时如实报错）。"""
+    try:
+        info = spot_report.fetch_report(
+            req.url, req.filename, cookie=req.cookie, referer=req.referer
+        )
+    except spot_report.SpotReportError as exc:
+        raise DomainError("spot_fetch_failed", str(exc), 422) from exc
+    return {"ok": True, "file": info, "files": spot_report.scan_inbox()}
+
+
+@router.post("/electricity/spot/apply")
+async def spot_apply(req: _SpotApplyRequest) -> dict[str, Any]:
+    """把收件箱里指定日报解析后载入 price_curve（国内公开来源）。"""
+    target = spot_report.INBOX_DIR / req.filename
+    try:
+        series = spot_report.parse_report(target)
+    except spot_report.SpotReportError as exc:
+        raise DomainError("spot_parse_failed", str(exc), 422) from exc
+    registry.mark_imported(
+        "price_curve",
+        series.to_registry_records(),
+        source_file=f"{series.province or '国内'}现货日报·{series.date or series.filename}",
+        updated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        source="public",
+        note=f"国内现货日报日前曲线（文件 {series.filename}），非企业结算价",
+    )
+    return {"ok": True, "meta": series.summary, "status": registry.snapshot()}
+
+
+@router.get("/electricity/mengxi/channels")
+async def mengxi_channels() -> dict[str, Any]:
+    """蒙西公开栏目清单。"""
+    return {
+        "channels": [{"channel_id": k, "name": v} for k, v in mengxi_public.KNOWN_CHANNELS.items()]
+    }
+
+
+class _MengxiSearchRequest(BaseModel):
+    keyword: str = ""
+    channels: list[str] | None = None
+    page_size: int = 30
+
+
+@router.post("/electricity/mengxi/search")
+async def mengxi_search(req: _MengxiSearchRequest) -> dict[str, Any]:
+    """免登录搜索蒙西公开披露文档。"""
+    try:
+        docs = mengxi_public.search_documents(req.keyword, req.channels, req.page_size)
+    except mengxi_public.MengxiPublicError as exc:
+        raise DomainError("mengxi_public_failed", str(exc), 502) from exc
+    return {"keyword": req.keyword, "count": len(docs), "documents": docs}
+
+
+class _MengxiPullRequest(BaseModel):
+    document_id: str
+
+
+@router.post("/electricity/mengxi/pull")
+async def mengxi_pull(req: _MengxiPullRequest) -> dict[str, Any]:
+    """下载指定公开文档的附件（表格进现货收件箱）。"""
+    try:
+        result = mengxi_public.pull_document(req.document_id)
+    except mengxi_public.MengxiPublicError as exc:
+        raise DomainError("mengxi_public_failed", str(exc), 422) from exc
+    return {"ok": True, **result, "files": spot_report.scan_inbox()}
 
 
 # ---- 第二批第2项：负荷-绿电联合日前预测（模型由真实数据回测自动选择） ----
@@ -1307,6 +1907,60 @@ async def green_cert_build(req: _GreenCertLedgerRequest) -> dict[str, Any]:
 async def green_cert_demo() -> dict[str, Any]:
     """绿证台账演练（与多租户碳账单 demo 同口径，租户C 演示凭证缺口）。"""
     return green_cert_ledger.demo_ledger()
+
+
+class _RollingReplayRequest(BaseModel):
+    prices_da: list[float]
+    rigid_fc: list[float]
+    flex_fc: list[float]
+    green_fc: list[float]
+    rigid_real: list[float]
+    flex_real: list[float]
+    green_real: list[float]
+    prices_now: list[float] | None = None
+    roll_at: list[int] = [4, 8, 12, 16, 20]
+    price_trigger_pct: float = 0.10
+    load_trigger_mw: float = 5.0
+    supply_capacity_mw: float | None = None
+    security_load_mw: float | None = None
+
+
+@router.get("/electricity/rolling/evidence")
+async def rolling_evidence() -> dict[str, Any]:
+    """日内滚动策略的41天真实回测证据（为什么默认无触发不重算）。"""
+    return rolling_dispatch.BACKTEST_EVIDENCE
+
+
+@router.post("/electricity/rolling/replay")
+async def rolling_replay(req: _RollingReplayRequest) -> dict[str, Any]:
+    """触发式日内滚动回放：日前 vs 死守 vs 滚动，用实际序列结算。"""
+    try:
+        return rolling_dispatch.rolling_replay(
+            prices_da=req.prices_da,
+            rigid_fc=req.rigid_fc,
+            flex_fc=req.flex_fc,
+            green_fc=req.green_fc,
+            rigid_real=req.rigid_real,
+            flex_real=req.flex_real,
+            green_real=req.green_real,
+            prices_now=req.prices_now,
+            roll_at=tuple(req.roll_at),
+            price_trigger_pct=req.price_trigger_pct,
+            load_trigger_mw=req.load_trigger_mw,
+            supply_capacity_mw=req.supply_capacity_mw,
+            security_load_mw=req.security_load_mw,
+        )
+    except rolling_dispatch.RollingDispatchError as exc:
+        raise DomainError("bad_rolling_input", str(exc), 422) from exc
+
+
+@router.post("/electricity/rolling/demo")
+async def rolling_demo() -> dict[str, Any]:
+    """公开数据演练：真实负荷/绿电轨迹+价格排序反转压力情景。"""
+    try:
+        return rolling_dispatch.demo_rolling()
+    except public_data.PublicDataMissingError as exc:
+        raise DomainError("public_data_missing", str(exc), 404) from exc
 
 
 def _route_question(question: str) -> str:

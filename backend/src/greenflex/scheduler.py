@@ -117,6 +117,40 @@ def optimize_day_ahead(opt: OptimizationInput) -> dict[str, Any]:
             if flex_energy <= 1e-9:
                 break
 
+    # 绿电消纳硬底线（算电协同承诺）：优化后绿电加权电量不得低于优化前。
+    # 贪心按"电价-绿电折价"综合分分配，便宜时段若不够绿会让消纳微降；
+    # 用"低绿时段→高绿时段且仍有峰值裕量"的对调修复，同增益优先低电价时段。
+    def _green_energy(flex: list[float]) -> float:
+        return sum((opt.rigid_mw[t] + flex[t]) * opt.green_ratio[t] for t in range(n))
+
+    green_base = _green_energy(opt.baseline_flex_mw)
+    for _ in range(n):
+        if _green_energy(optimized_flex) + 1e-9 >= green_base:
+            break
+        best: tuple[tuple[float, float], int, int] | None = None
+        for a in range(n):
+            if optimized_flex[a] <= 1e-9:
+                continue
+            for b in range(n):
+                room = peak_cap - opt.rigid_mw[b] - optimized_flex[b]
+                if room <= 1e-9 or opt.green_ratio[b] <= opt.green_ratio[a] + 1e-9:
+                    continue
+                gain = opt.green_ratio[b] - opt.green_ratio[a]
+                key = (round(gain, 6), -(opt.prices[b] - opt.prices[a]))
+                if best is None or key > best[0]:
+                    best = (key, a, b)
+        if best is None:
+            break
+        _, donor, recv = best
+        move = min(
+            optimized_flex[donor],
+            peak_cap - opt.rigid_mw[recv] - optimized_flex[recv],
+        )
+        if move <= 1e-9:
+            break
+        optimized_flex[donor] -= move
+        optimized_flex[recv] += move
+
     optimized_total = [round(opt.rigid_mw[t] + optimized_flex[t], 4) for t in range(n)]
     kwh_per_mw = opt.period_minutes / 60.0 * 1000.0
 
@@ -207,35 +241,58 @@ def _input_from_imports(green_weight: float, peak_headroom: float) -> tuple[Opti
             labels=opt.labels,
         ), "simulated"
 
-    # Merge on row order (imports are expected sorted by timestamp already).
-    n = max(len(price_rows), len(load_rows))
+    # 某个域整段缺失时，用内置示例曲线整体兜底（不能逐行填 0，否则成本为 0）。
+    sample = _sample_input()
+    n = max(len(price_rows) or len(sample.prices), len(load_rows) or len(sample.rigid_mw))
+
+    def _at(seq: list[float], t: int) -> float:
+        return seq[t] if t < len(seq) else seq[t % len(seq)]
+
+    sample_labels: list[str] = sample.labels or [str(i) for i in range(len(sample.prices))]
+
     prices: list[float] = []
     green: list[float] = []
     total_load: list[float] = []
     it_load: list[float | None] = []
+    labels: list[str] = []
     for t in range(n):
-        p_row = price_rows[t] if t < len(price_rows) else {}
-        l_row = load_rows[t] if t < len(load_rows) else {}
-        prices.append(float(p_row.get("price_yuan_kwh", 0.3)))
-        green.append(float(p_row.get("green_ratio", 0.5)))
-        total = float(l_row.get("total_mw", 0.0))
-        total_load.append(total)
-        it_load.append(l_row.get("it_mw"))
+        if price_rows:
+            p_row = price_rows[t] if t < len(price_rows) else {}
+            prices.append(float(p_row.get("price_yuan_kwh", _at(sample.prices, t))))
+            green.append(float(p_row.get("green_ratio", _at(sample.green_ratio, t))))
+            labels.append(str(p_row.get("timestamp", t)))
+        else:
+            prices.append(_at(sample.prices, t))
+            green.append(_at(sample.green_ratio, t))
+            labels.append(str(sample_labels[t]) if t < len(sample_labels) else str(t))
+        if load_rows:
+            l_row = load_rows[t] if t < len(load_rows) else {}
+            total_load.append(float(l_row.get("total_mw", 0.0)))
+            it_load.append(l_row.get("it_mw"))
+            if not price_rows:
+                labels[t] = str(l_row.get("timestamp", labels[t]))
+        else:
+            # 没有载入负荷：整体用示例刚性/弹性负荷兜底
+            total_load.append(_at(sample.rigid_mw, t) + _at(sample.baseline_flex_mw, t))
+            it_load.append(None)
     # Rigid = IT load when provided, else assume 80% rigid / 20% flexible.
     rigid: list[float] = []
     for t in range(n):
         it_value = it_load[t]
-        rigid.append(round(float(it_value) if it_value is not None else total_load[t] * 0.8, 4))
-    flex = [round(max(total_load[t] - rigid[t], 0.0), 4) for t in range(n)]
+        if it_value is not None:
+            rigid.append(round(float(it_value), 4))
+        elif load_rows:
+            rigid.append(round(total_load[t] * 0.8, 4))
+        else:
+            rigid.append(round(_at(sample.rigid_mw, t), 4))
+    flex: list[float] = []
+    for t in range(n):
+        if load_rows:
+            flex.append(round(max(total_load[t] - rigid[t], 0.0), 4))
+        else:
+            flex.append(round(_at(sample.baseline_flex_mw, t), 4))
     period_minutes = 15.0 if n == 96 else 60.0
-    labels = [
-        str(
-            price_rows[t].get("timestamp")
-            if t < len(price_rows)
-            else load_rows[t].get("timestamp", t)
-        )
-        for t in range(n)
-    ]
+    source = "live" if price_rows and load_rows else "live+sample"
     return OptimizationInput(
         prices=prices,
         rigid_mw=rigid,
@@ -245,22 +302,37 @@ def _input_from_imports(green_weight: float, peak_headroom: float) -> tuple[Opti
         green_weight=green_weight,
         peak_headroom=peak_headroom,
         labels=labels,
-    ), "live"
+    ), source
 
 
 def run_day_ahead(
     green_weight: float = 0.05,
     peak_headroom: float = 0.0,
     green_override: list[float] | None = None,
+    price_override: list[float] | None = None,
+    price_source_label: str | None = None,
 ) -> dict[str, Any]:
-    """High-level entry used by the API: picks imported data or the sample."""
+    """High-level entry used by the API: picks imported data or the sample.
+
+    price_override: 显式注入的 24/96 点电价（元/kWh），用于让自动驾驶默认走
+    国内电价而不是内置模拟曲线；长度需与优化周期一致。price_source_label 是
+    给人看的来源说明（如“公开:蒙西分时电价(220kV,2026-04)”）。
+    """
     opt, source = _input_from_imports(green_weight, peak_headroom)
+    overrides: dict[str, Any] = {}
     if green_override is not None and len(green_override) == len(opt.prices):
+        overrides["green_ratio"] = [float(x) for x in green_override]
+    if price_override is not None and len(price_override) == len(opt.prices):
+        opt_prices = [float(x) for x in price_override]
+        overrides["prices"] = opt_prices
+        if price_source_label:
+            source = price_source_label
+    if overrides:
         opt = OptimizationInput(
-            prices=opt.prices,
+            prices=overrides.get("prices", opt.prices),
             rigid_mw=opt.rigid_mw,
             baseline_flex_mw=opt.baseline_flex_mw,
-            green_ratio=[float(x) for x in green_override],
+            green_ratio=overrides.get("green_ratio", opt.green_ratio),
             period_minutes=opt.period_minutes,
             green_weight=opt.green_weight,
             peak_headroom=opt.peak_headroom,

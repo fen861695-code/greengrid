@@ -77,7 +77,7 @@ def test_alibaba_load_weekly_template() -> None:
 
 @requires_public
 def test_load_forecast_bad_inputs() -> None:
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="未知任务轨迹来源"):
         fc.load_forecast("nonexistent")
     with pytest.raises(ValueError):
         fc.load_forecast("google", day_index=3)  # 训练段不足 7 天
@@ -152,7 +152,7 @@ async def test_forecast_api_endpoints(api_client) -> None:  # type: ignore[no-un
 @requires_public
 async def test_forecast_api_error_mapping(api_client) -> None:  # type: ignore[no-untyped-def]
     r = await api_client.get("/api/v1/electricity/forecast/load?source=ghost")
-    assert r.status_code == 404
+    assert r.status_code == 422  # 未知来源属参数错误（2026-09-09 全功能测试修正）
     r = await api_client.get("/api/v1/electricity/forecast/green?date=2025-01-02")
     assert r.status_code == 422
 
