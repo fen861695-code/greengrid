@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GreenGrid 前端重构设计稿 V2</title>
+<style>
+  :root{
+    --ink:#0d1411; --ink-2:#16201b; --ink-3:#1f2c25;
+    --bg:#f4f6f3; --card:#ffffff; --line:#e7eae5; --line-2:#eef1ec;
+    --t1:#101a15; --t2:#5b6b61; --t3:#8a978e;
+    --brand:#0f7a4d; --brand-d:#0a5c3a; --brand-soft:#e7f4ec;
+    --blue:#1f7ae0; --blue-soft:#e9f2fd;
+    --amber:#d98306; --amber-soft:#fdf3e2;
+    --red:#d54545; --red-soft:#fdecec;
+    --violet:#7357d6; --cyan:#0e9488;
+    --shadow:0 1px 2px rgba(16,26,21,.04),0 8px 24px -12px rgba(16,26,21,.12);
+    --r:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--t1);-webkit-font-smoothing:antialiased}
+  .num{font-variant-numeric:tabular-nums}
+  .app{display:grid;grid-template-columns:72px 248px 1fr;min-height:100vh}
+
+  /* ===== 一级图标轨 ===== */
+  .rail{background:linear-gradient(180deg,#0d1411,#111b16);display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:6px;position:sticky;top:0;height:100vh}
+  .logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#15a068,#0a5c3a);display:grid;place-items:center;color:#fff;font-weight:800;margin-bottom:14px;box-shadow:0 6px 16px -6px #15a068}
+  .rail-btn{width:46px;height:46px;border-radius:13px;border:0;background:transparent;color:#9fb3a7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;transition:.18s;font-size:10px}
+  .rail-btn svg{width:21px;height:21px}
+  .rail-btn:hover{background:#1b2821;color:#dff3e8}
+  .rail-btn.active{background:linear-gradient(135deg,#15a068,#0c6b43);color:#fff;box-shadow:0 8px 18px -8px #15a068}
+  .rail-sp{flex:1}
+  .rail-avatar{width:36px;height:36px;border-radius:50%;background:#2c3f35;color:#cfe6d9;display:grid;place-items:center;font-size:13px;font-weight:700;border:2px solid #1b2821}
+
+  /* ===== 二级导航面板 ===== */
+  .sub{background:var(--card);border-right:1px solid var(--line);padding:18px 14px;overflow:auto;position:sticky;top:0;height:100vh}
+  .sub-head{padding:4px 8px 14px}
+  .sub-head .crumb{font-size:11px;color:var(--t3);letter-spacing:.04em}
+  .sub-head h2{font-size:18px;margin-top:3px;font-weight:700}
+  .sub-head .live{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:11.5px;color:var(--brand-d);background:var(--brand-soft);padding:4px 9px;border-radius:999px;font-weight:600}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 3px rgba(15,122,77,.15)}
+  .grp{margin-top:14px}
+  .grp-t{font-size:11px;color:var(--t3);font-weight:700;letter-spacing:.08em;padding:0 10px 7px}
+  .item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;font-size:13.5px;color:var(--t2);cursor:pointer;font-weight:500;transition:.15s;position:relative}
+  .item svg{width:17px;height:17px;flex:none}
+  .item:hover{background:var(--line-2);color:var(--t1)}
+  .item.active{background:var(--brand-soft);color:var(--brand-d);font-weight:700}
+  .item.active::before{content:"";position:absolute;left:-14px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--brand)}
+  .item .tag{margin-left:auto;font-size:10px;background:var(--amber-soft);color:var(--amber);padding:1px 7px;border-radius:999px;font-weight:700}
+
+  /* ===== 主区 ===== */
+  .main{padding:20px 26px 40px;min-width:0}
+  .topbar{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+  .search{flex:1;max-width:420px;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:8px 13px;color:var(--t3);font-size:13px}
+  .pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
+  .pill.blue{color:var(--blue);background:var(--blue-soft);border-color:#d4e6fb}
+  .pill .feishu{width:15px;height:15px;border-radius:4px;background:linear-gradient(135deg,#3370ff,#1456e0);display:inline-block}
+  .tb-sp{flex:1}
+  .iconbtn{width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;cursor:pointer;color:var(--t2);position:relative}
+  .iconbtn .nb{position:absolute;top:-4px;right:-4px;background:var(--red);color:#fff;font-size:9.5px;font-weight:700;min-width:16px;height:16px;border-radius:8px;display:grid;place-items:center;padding:0 4px}
+
+  .phead{display:flex;align-items:flex-end;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+  .phead h1{font-size:23px;font-weight:800;letter-spacing:-.01em}
+  .phead p{font-size:13px;color:var(--t2);margin-top:4px}
+  .phead .acts{margin-left:auto;display:flex;gap:10px}
+  .btn{border:1px solid var(--line);background:var(--card);border-radius:11px;padding:9px 15px;font-size:13px;font-weight:600;cursor:pointer;color:var(--t1);display:inline-flex;gap:7px;align-items:center}
+  .btn.primary{background:linear-gradient(135deg,#15a068,#0c6b43);color:#fff;border:0;box-shadow:0 8px 18px -8px #15a068}
+
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:15px 16px;box-shadow:var(--shadow)}
+  .kpi .lab{font-size:12px;color:var(--t2);display:flex;align-items:center;gap:7px}
+  .kpi .val{font-size:25px;font-weight:800;margin-top:7px;letter-spacing:-.02em}
+  .kpi .val small{font-size:12.5px;font-weight:600;color:var(--t3)}
+  .kpi .dl{font-size:11.5px;margin-top:6px;font-weight:700}
+  .up{color:var(--brand)} .down{color:var(--red)}
+  .kpi svg{margin-left:auto}
+
+  .grid{display:grid;grid-template-columns:1.85fr 1fr;gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 18px;min-width:0}
+  .card-h{display:flex;align-items:center;margin-bottom:12px}
+  .card-h h3{font-size:14.5px;font-weight:700}
+  .card-h .hint{font-size:11.5px;color:var(--t3);margin-left:8px}
+  .seg{margin-left:auto;display:flex;background:var(--line-2);border-radius:9px;padding:3px}
+  .seg span{font-size:11.5px;padding:4px 11px;border-radius:7px;color:var(--t2);cursor:pointer;font-weight:600}
+  .seg span.on{background:#fff;color:var(--brand-d);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+  .flow{display:flex;align-items:center;gap:0;margin:6px 0 4px;flex-wrap:wrap}
+  .step{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:var(--t2);width:74px;text-align:center}
+  .step .s-ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-d);font-weight:800}
+  .step.done .s-ic{background:linear-gradient(135deg,#15a068,#0c6b43);color:#fff}
+  .step.cur .s-ic{background:#fff;border:2px solid var(--brand);color:var(--brand-d);box-shadow:0 0 0 4px var(--brand-soft)}
+  .arrow{width:16px;height:2px;background:var(--line);margin:0 1px 18px}
+  .mlist{display:flex;flex-direction:column;gap:10px;margin-top:2px}
+  .mrow{display:flex;align-items:center;gap:11px;font-size:12.5px}
+  .mrow .av{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-size:14px;flex:none}
+  .mrow b{font-weight:700;display:block;font-size:13px}
+  .mrow small{color:var(--t3)}
+  .mrow .st{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--brand-d);background:var(--brand-soft);padding:3px 9px;border-radius:999px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;color:var(--t3);font-weight:600;font-size:11px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  td{padding:9px 10px;border-bottom:1px solid var(--line-2)}
+  .b-ok{color:var(--brand-d);background:var(--brand-soft);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700}
+  .b-wait{color:var(--amber);background:var(--amber-soft);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700}
+
+  /* ===== 飞书全局助手坞 ===== */
+  .dock{position:fixed;right:22px;bottom:22px;width:330px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px -20px rgba(13,20,17,.35);overflow:hidden;z-index:50}
+  .dock-h{background:linear-gradient(120deg,#1456e0,#3370ff);color:#fff;padding:13px 16px;display:flex;align-items:center;gap:10px}
+  .dock-h .fl{width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.18);display:grid;place-items:center;font-weight:800}
+  .dock-h b{font-size:13.5px}
+  .dock-h small{opacity:.85;font-size:11px;display:block}
+  .dock-h .x{margin-left:auto;cursor:pointer;opacity:.85}
+  .dock-b{padding:13px 15px;max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:9px}
+  .msg{font-size:12.5px;background:var(--line-2);border-radius:12px;padding:9px 12px;line-height:1.55;color:var(--t1)}
+  .msg.me{align-self:flex-end;background:var(--brand-soft);color:var(--brand-d);max-width:85%}
+  .msg .who{font-size:10.5px;color:var(--t3);display:block;margin-bottom:2px}
+  .quick{display:flex;gap:7px;flex-wrap:wrap;padding:0 15px 10px}
+  .quick span{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--t2);cursor:pointer;background:#fff}
+  .dock-i{display:flex;gap:8px;padding:10px 15px 14px;border-top:1px solid var(--line-2)}
+  .dock-i input{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:12.5px;outline:none}
+  .dock-i button{border:0;background:linear-gradient(135deg,#3370ff,#1456e0);color:#fff;border-radius:10px;padding:0 14px;font-size:12.5px;font-weight:700;cursor:pointer}
+  .note{margin-top:16px;font-size:11.5px;color:var(--t3);line-height:1.7;background:#fff;border:1px dashed var(--line);border-radius:12px;padding:11px 14px}
+  @media(max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.app{grid-template-columns:72px 1fr}.sub{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 一级：图标轨 -->
+  <nav class="rail">
+    <div class="logo">G</div>
+    <button class="rail-btn" title="经营驾驶舱">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      驾驶舱</button>
+    <button class="rail-btn" title="算力运营">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>
+      算力</button>
+    <button class="rail-btn active" title="电力协同">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
+      电力</button>
+    <button class="rail-btn" title="合规与碳">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      合规</button>
+    <button class="rail-btn" title="系统设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      设置</button>
+    <div class="rail-sp"></div>
+    <div class="rail-avatar">李</div>
+  </nav>
+
+  <!-- 二级：电力协同分组导航（替代原来 10 个平铺 Tab） -->
+  <aside class="sub">
+    <div class="sub-head">
+      <div class="crumb">电力协同 / 优化调度</div>
+      <h2>电力协同</h2>
+      <span class="live"><span class="dot"></span>已接通真实飞书群 · 7 位专家在线</span>
+    </div>
+    <div class="grp">
+      <div class="grp-t">态势感知</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>交易工作台</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>市场总览</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>电价分析</div>
+    </div>
+    <div class="grp">
+      <div class="grp-t">优化调度（核心链路）</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>负荷调度</div>
+      <div class="item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="4"/></svg>协同优化<span class="tag">核心</span></div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3v6h-6"/></svg>日内滚动</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>交易策略</div>
+    </div>
+    <div class="grp">
+      <div class="grp-t">市场与响应</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>需求响应 / VPP</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>结算对账</div>
+    </div>
+    <div class="grp">
+      <div class="grp-t">绿电与协同</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 4 13c0-5 7-11 7-11s7 6 7 11a7 7 0 0 1-7 7z"/></svg>绿电合规</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4L3 21l1.1-9A8.5 8.5 0 1 1 21 11.5z"/></svg>飞书联动</div>
+    </div>
+  </aside>
+
+  <!-- 主内容 -->
+  <main class="main">
+    <div class="topbar">
+      <div class="search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        搜索功能 / 订单 / 政策文号（可直接问智能管家）
+      </div>
+      <span class="pill blue"><span class="feishu"></span>飞书群已接通</span>
+      <span class="pill"><span class="dot" style="background:#1f7ae0;box-shadow:0 0 0 3px #e9f2fd"></span>◐ 公开数据 2 · ○ 模拟 1</span>
+      <div class="tb-sp"></div>
+      <button class="iconbtn" title="飞书消息与审批">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        <span class="nb">3</span>
+      </button>
+      <button class="iconbtn" title="切换深色">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      </button>
+    </div>
+
+    <div class="phead">
+      <div>
+        <h1>协同优化 · 日前调度</h1>
+        <p>数据驱动：蒙西官方峰谷电价 + 乌兰察布气象 + Google 集群轨迹（公开数据，算法验证用）</p>
+      </div>
+      <div class="acts">
+        <button class="btn">导出飞书文档</button>
+        <button class="btn primary">▶ 运行日前优化</button>
+      </div>
+    </div>
+
+    <!-- 核心链路进度条：把原来一长串卡片变成流程向导 -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-h"><h3>算电协同主链路</h3><span class="hint">按顺序执行，安全闸不过不能下发</span>
+        <div class="seg"><span class="on">向导</span><span>全部展开</span></div>
+      </div>
+      <div class="flow">
+        <div class="step done"><div class="s-ic">✓</div>载入数据</div><div class="arrow"></div>
+        <div class="step done"><div class="s-ic">✓</div>联合预测</div><div class="arrow"></div>
+        <div class="step done"><div class="s-ic">✓</div>可调画像</div><div class="arrow"></div>
+        <div class="step done"><div class="s-ic">✓</div>安全审查</div><div class="arrow"></div>
+        <div class="step cur"><div class="s-ic">5</div>储能充放</div><div class="arrow"></div>
+        <div class="step"><div class="s-ic">6</div>源网荷储</div><div class="arrow"></div>
+        <div class="step"><div class="s-ic">7</div>VPP 全链</div><div class="arrow"></div>
+        <div class="step"><div class="s-ic">8</div>日内滚动</div><div class="arrow"></div>
+        <div class="step"><div class="s-ic">9</div>日前优化</div>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="lab">优化前日电费</div>
+        <div class="val num">¥740,458</div>
+        <div class="dl down">优化后 ¥712,689</div>
+      </div>
+      <div class="kpi">
+        <div class="lab">日节省 / 比例</div>
+        <div class="val num" style="color:var(--brand)">¥27,769 <small>3.75%</small></div>
+        <div class="dl up">▲ 时移电量 106.4 MWh</div>
+      </div>
+      <div class="kpi">
+        <div class="lab">绿电消纳</div>
+        <div class="val num">37.12<small>%</small></div>
+        <div class="dl up">▲ 较优化前 +0.24pp</div>
+      </div>
+      <div class="kpi">
+        <div class="lab">负荷预测 nMAE</div>
+        <div class="val num">9.6<small>%</small></div>
+        <div class="dl" style="color:var(--t3)">4632 点滚动回测 · 自动选模</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-h"><h3>24h 负荷时移曲线</h3><span class="hint">峰段搬出 · 谷段填入 · 峰值不抬升</span>
+          <div class="seg"><span class="on">负荷</span><span>电价</span><span>绿电</span></div>
+        </div>
+        <svg viewBox="0 0 620 250" width="100%" height="250">
+          <defs>
+            <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15a068" stop-opacity=".28"/><stop offset="1" stop-color="#15a068" stop-opacity="0"/></linearGradient>
+          </defs>
+          <g stroke="#eef1ec" stroke-width="1">
+            <line x1="40" y1="30" x2="600" y2="30"/><line x1="40" y1="85" x2="600" y2="85"/><line x1="40" y1="140" x2="600" y2="140"/><line x1="40" y1="195" x2="600" y2="195"/>
+          </g>
+          <path d="M40,150 C80,140 100,120 140,125 C180,130 200,90 240,70 C280,50 300,55 340,80 C380,105 400,150 440,165 C480,178 520,170 560,150 L600,140 L600,210 L40,210 Z" fill="url(#g1)"/>
+          <path d="M40,150 C80,140 100,120 140,125 C180,130 200,90 240,70 C280,50 300,55 340,80 C380,105 400,150 440,165 C480,178 520,170 560,150 L600,140" fill="none" stroke="#15a068" stroke-width="2.4"/>
+          <path d="M40,160 C80,155 100,140 140,148 C180,155 200,110 240,95 C280,80 300,85 340,105 C380,125 400,160 440,172 C480,182 520,175 560,158 L600,150" fill="none" stroke="#94a39a" stroke-width="2" stroke-dasharray="5 4"/>
+          <g fill="#8a978e" font-size="10" font-family="sans-serif">
+            <text x="40" y="225">00</text><text x="180" y="225">06</text><text x="320" y="225">12</text><text x="460" y="225">18</text><text x="585" y="225">23</text>
+          </g>
+          <g font-size="10"><rect x="470" y="18" width="10" height="10" rx="2" fill="#15a068"/><text x="485" y="27" fill="#5b6b61">优化后</text><rect x="535" y="18" width="10" height="3" y2="21" fill="#94a39a"/><text x="535" y="14" fill="#5b6b61"></text></g>
+        </svg>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+        <div class="card">
+          <div class="card-h"><h3>飞书专家正在协同</h3></div>
+          <div class="mlist">
+            <div class="mrow"><div class="av" style="background:#e9f2fd;color:#1f7ae0">策</div><div><b>政策研究专员</b><small>已核对蒙西细则条款</small></div><span class="st">已回复</span></div>
+            <div class="mrow"><div class="av" style="background:var(--brand-soft);color:var(--brand-d)">交</div><div><b>交易操盘手</b><small>申报策略待你审批</small></div><span class="st" style="color:var(--amber);background:var(--amber-soft)">待审批</span></div>
+            <div class="mrow"><div class="av" style="background:#f3eefe;color:#7357d6">技</div><div><b>能效技术主管</b><small>储能 SOC 安全区间确认</small></div><span class="st">已回复</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>今日待办（同步飞书任务）</h3></div>
+          <table>
+            <tr><td>DR 申报截止 14:00</td><td style="text-align:right"><span class="b-wait">紧急</span></td></tr>
+            <tr><td>补 8 月企业结算账单</td><td style="text-align:right"><span class="b-ok">今天</span></td></tr>
+            <tr><td>绿证批次核销复核</td><td style="text-align:right"><span class="b-ok">本周</span></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="note">
+      设计稿说明（非真实页面）：① 左侧改为「一级模块图标轨 + 二级分组菜单」，电力 10 个 Tab 按 <b>态势感知 / 优化调度 / 市场与响应 / 绿电与协同</b> 四组归位；
+      ② 核心 9 步链路改为顶部流程向导；③ 顶栏固定全局搜索、数据来源徽标、飞书审批铃铛、深色开关；
+      ④ 右下角为常驻「飞书智能助手坞」，任何页面都能直接 @ 对应专家、把结果一键转成飞书审批/任务/文档/多维表。
+    </div>
+  </main>
+</div>
+
+<!-- 飞书全局助手坞 -->
+<div class="dock">
+  <div class="dock-h">
+    <div class="fl">飞</div>
+    <div><b>算电协同智能团队</b><small>7 位专家 · 已接入 ai数据中心团队群</small></div>
+    <span class="x">—</span>
+  </div>
+  <div class="dock-b">
+    <div class="msg"><span class="who">交易操盘手</span>日前方案已生成：日省 ¥27,769（3.75%），峰段时移 106.4MWh，安全闸 13 项全过。要我把申报单发到群里并发起审批吗？</div>
+    <div class="msg me">发群里，并让合规专员复核绿电口径</div>
+    <div class="msg"><span class="who">合规专员</span>绿电消纳 37.12% 与绿证台账一致，已核销部分可抵扣，已在群内回复「同意申报」。</div>
+  </div>
+  <div class="quick">
+    <span>把结果写成飞书文档</span><span>发起审批</span><span>建多维表台账</span><span>推送到群</span>
+  </div>
+  <div class="dock-i">
+    <input placeholder="向任一专家提问，或直接下指令…"/>
+    <button>发送</button>
+  </div>
+</div>
+</body>
+</html>

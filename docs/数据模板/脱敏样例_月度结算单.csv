@@ -1,0 +1,11 @@
+category,category_zh,item,system_estimate_yuan,bill_amount_yuan,note
+energy_charge,电量电费(尖/峰/平/谷分时),尖峰电量电费,,4120000,
+energy_charge,电量电费(尖/峰/平/谷分时),高峰电量电费,,9860000,
+energy_charge,电量电费(尖/峰/平/谷分时),平段电量电费,,7340000,
+energy_charge,电量电费(尖/峰/平/谷分时),低谷电量电费,,3180000,
+demand_charge,基本(需量/容量)电费,最大需量电费,,1260000,
+power_factor_charge,力调电费,功率因数调整,,-38000,奖励为负
+green_trade,绿电/绿证交易,绿电溢价+绿证,,264000,
+dr_compensation,需求响应补偿,削峰2次+填谷1次,,-400000,补偿冲减电费
+surcharge,政府性基金及附加,基金附加,,512000,
+other,其他,其他费用,,46000,

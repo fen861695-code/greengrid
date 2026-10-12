@@ -1,0 +1,368 @@
+{
+  "summary": {
+    "total": 51,
+    "passed": 51,
+    "failed": 0,
+    "fail_names": [],
+    "total_ms": 1762
+  },
+  "steps": [
+    {
+      "phase": "0-开机",
+      "name": "数据源初始3模拟",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 3域; ✓ 全模拟",
+      "ms": 43
+    },
+    {
+      "phase": "1-日前",
+      "name": "蒙西电价档位",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 含220kV档",
+      "ms": 1
+    },
+    {
+      "phase": "1-日前",
+      "name": "蒙西220kV 4月曲线",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 24点; ✓ 交叉核对通过; ✓ 峰6平9谷9",
+      "ms": 1
+    },
+    {
+      "phase": "1-日前",
+      "name": "应用蒙西电价",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 电价公开",
+      "ms": 1
+    },
+    {
+      "phase": "1-日前",
+      "name": "公开数据清单",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 气象归档; ✓ 两园区",
+      "ms": 39
+    },
+    {
+      "phase": "1-日前",
+      "name": "绿电曲线0621",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 24点; ✓ 0-1",
+      "ms": 6
+    },
+    {
+      "phase": "1-日前",
+      "name": "Google负荷载入",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 负荷公开",
+      "ms": 6
+    },
+    {
+      "phase": "1-日前",
+      "name": "两公开一模拟",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 2条live",
+      "ms": 1
+    },
+    {
+      "phase": "1-日前",
+      "name": "负荷样本外预测",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 24预测; ✓ 24真实; ✓ blend25; ✓ nMAE<15%",
+      "ms": 232
+    },
+    {
+      "phase": "1-日前",
+      "name": "绿电walk-forward",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 统计模式; ✓ 有OOS误差",
+      "ms": 196
+    },
+    {
+      "phase": "1-日前",
+      "name": "联合预测",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 双侧",
+      "ms": 431
+    },
+    {
+      "phase": "1-日前",
+      "name": "预测送入优化器",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 标预测值",
+      "ms": 256
+    },
+    {
+      "phase": "1-日前",
+      "name": "可调能力画像",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 准入清单3项; ✓ 有申报建议",
+      "ms": 2
+    },
+    {
+      "phase": "1-日前",
+      "name": "安全规则目录",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 规则≥5",
+      "ms": 1
+    },
+    {
+      "phase": "1-日前",
+      "name": "安全审查(正常)",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 非block",
+      "ms": 1
+    },
+    {
+      "phase": "1-日前",
+      "name": "储能默认值",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 效率>0",
+      "ms": 0
+    },
+    {
+      "phase": "1-日前",
+      "name": "储能充放计划",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 24点; ✓ SOC在0-100; ✓ 有经济性",
+      "ms": 6
+    },
+    {
+      "phase": "1-日前",
+      "name": "源网荷储平衡",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 3情景; ✓ 有平衡表",
+      "ms": 13
+    },
+    {
+      "phase": "1-日前",
+      "name": "日前优化(挂绿电)",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 省钱≥0; ✓ 24时段; ✓ 绿电消纳不降",
+      "ms": 1
+    },
+    {
+      "phase": "2-当日",
+      "name": "DR六环节",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 6环",
+      "ms": 1
+    },
+    {
+      "phase": "2-当日",
+      "name": "DR邀约演练",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 6门齐全; ✓ 有调度结果",
+      "ms": 23
+    },
+    {
+      "phase": "2-当日",
+      "name": "滚动回测证据",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 0胜率; ✓ 41天",
+      "ms": 1
+    },
+    {
+      "phase": "2-当日",
+      "name": "日内滚动演练",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 跑赢死守; ✓ 0违规; ✓ 5轮",
+      "ms": 431
+    },
+    {
+      "phase": "3-月底",
+      "name": "结算模板11科目",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 11项; ✓ 7类",
+      "ms": 1
+    },
+    {
+      "phase": "3-月底",
+      "name": "结算复盘demo",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 有总评; ✓ 有优化复盘",
+      "ms": 31
+    },
+    {
+      "phase": "3-月底",
+      "name": "官方碳因子",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 30省; ✓ 内蒙古0.6849",
+      "ms": 1
+    },
+    {
+      "phase": "3-月底",
+      "name": "碳账单demo",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 位置法≥市场法; ✓ 3租户",
+      "ms": 10
+    },
+    {
+      "phase": "3-月底",
+      "name": "碳账单(广东两租户)",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 广东0.4403",
+      "ms": 2
+    },
+    {
+      "phase": "3-月底",
+      "name": "节能政策口径",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 4份政策; ✓ 9阈值",
+      "ms": 1
+    },
+    {
+      "phase": "3-月底",
+      "name": "节能审查8亿kWh",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 省级; ✓ 须碳评; ✓ 98320吨标煤; ✓ 7项检查",
+      "ms": 1
+    },
+    {
+      "phase": "3-月底",
+      "name": "绿证台账demo",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 2证书; ✓ 3租户覆盖; ✓ C有缺口",
+      "ms": 1
+    },
+    {
+      "phase": "4-平台",
+      "name": "模型目录",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 非空",
+      "ms": 5
+    },
+    {
+      "phase": "4-平台",
+      "name": "电网区域",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 有区域",
+      "ms": 1
+    },
+    {
+      "phase": "4-平台",
+      "name": "碳日历周",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 7天",
+      "ms": 3
+    },
+    {
+      "phase": "4-平台",
+      "name": "RL状态",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 有模式",
+      "ms": 3
+    },
+    {
+      "phase": "4-平台",
+      "name": "AI法案合规",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 非空",
+      "ms": 1
+    },
+    {
+      "phase": "4-平台",
+      "name": "飞书7智能体",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 7个",
+      "ms": 0
+    },
+    {
+      "phase": "4-平台",
+      "name": "工作台总览",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 非空",
+      "ms": 0
+    },
+    {
+      "phase": "4-平台",
+      "name": "价格分析",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 200",
+      "ms": 0
+    },
+    {
+      "phase": "4-平台",
+      "name": "负荷调度",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 200",
+      "ms": 0
+    },
+    {
+      "phase": "4-平台",
+      "name": "交易策略",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 200",
+      "ms": 0
+    },
+    {
+      "phase": "4-平台",
+      "name": "绿电概览",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 200",
+      "ms": 1
+    },
+    {
+      "phase": "4-平台",
+      "name": "需求响应概览",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 200",
+      "ms": 0
+    },
+    {
+      "phase": "4-平台",
+      "name": "结算概览",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 200",
+      "ms": 0
+    },
+    {
+      "phase": "5-异常",
+      "name": "day_index过早",
+      "ok": true,
+      "detail": "HTTP 422(期望422) ",
+      "ms": 1
+    },
+    {
+      "phase": "5-异常",
+      "name": "未知负荷源",
+      "ok": true,
+      "detail": "HTTP 422(期望422) ",
+      "ms": 1
+    },
+    {
+      "phase": "5-异常",
+      "name": "滚动序列不等长",
+      "ok": true,
+      "detail": "HTTP 422(期望422) ",
+      "ms": 1
+    },
+    {
+      "phase": "5-异常",
+      "name": "未知省份",
+      "ok": true,
+      "detail": "HTTP 422(期望422) ",
+      "ms": 1
+    },
+    {
+      "phase": "5-异常",
+      "name": "节能缺字段",
+      "ok": true,
+      "detail": "HTTP 422(期望422) ",
+      "ms": 1
+    },
+    {
+      "phase": "5-异常",
+      "name": "储能负功率",
+      "ok": true,
+      "detail": "HTTP 422(期望422) ",
+      "ms": 1
+    },
+    {
+      "phase": "5-异常",
+      "name": "超容量必拦截",
+      "ok": true,
+      "detail": "HTTP 200(期望200) ✓ 出block",
+      "ms": 1
+    }
+  ]
+}

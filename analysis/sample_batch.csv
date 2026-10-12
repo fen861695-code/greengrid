@@ -1,0 +1,6 @@
+client_item_id,prompt,system_prompt,max_output_tokens
+demo-001,用三句话总结需求响应是什么,,256
+demo-002,把这段客服记录分类并给出情绪标签,,128
+demo-003,写一个Python快速排序并加注释,,512
+demo-004,翻译这段技术文档为英文,,300
+demo-005,从日志里提取错误码并统计出现次数,,200

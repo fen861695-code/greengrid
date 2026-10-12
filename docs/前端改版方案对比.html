@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GreenGrid 前端改版 · 三套风格方案对比</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", Inter, sans-serif; background: #e9edf0; padding: 28px 20px 60px; color: #1a1f1d; }
+  .intro { max-width: 1280px; margin: 0 auto 22px; }
+  .intro h1 { font-size: 24px; margin-bottom: 8px; }
+  .intro p { color: #5b6662; font-size: 13.5px; line-height: 1.7; }
+  .wrap { max-width: 1280px; margin: 0 auto; display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+  .col { flex: 1 1 380px; max-width: 410px; }
+  .col-head { margin-bottom: 10px; padding: 0 4px; }
+  .col-head .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; margin-bottom: 8px; }
+  .col-head h2 { font-size: 17px; margin-bottom: 4px; }
+  .col-head p { font-size: 12px; color: #66716c; line-height: 1.6; }
+  .frame { border-radius: 18px; overflow: hidden; box-shadow: 0 18px 45px rgba(20,35,30,.18); border: 1px solid rgba(0,0,0,.06); }
+  .mock { display: grid; grid-template-columns: 132px 1fr; min-height: 640px; font-size: 11px; }
+
+  /* ============ 共用小元件 ============ */
+  .nav { padding: 14px 10px; display: flex; flex-direction: column; gap: 3px; }
+  .nav .logo { display: flex; gap: 7px; align-items: center; padding: 4px 8px 14px; font-weight: 700; font-size: 12.5px; }
+  .nav .logo .mk { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; }
+  .nav a { display: flex; gap: 7px; align-items: center; padding: 7px 9px; border-radius: 8px; font-size: 11px; }
+  .nav a.act { font-weight: 700; }
+  .main { padding: 16px 15px; }
+  .ttl { font-size: 17px; font-weight: 700; margin-bottom: 2px; }
+  .sub { font-size: 10px; margin-bottom: 13px; }
+  .tabs { display: flex; gap: 5px; margin-bottom: 13px; flex-wrap: wrap; }
+  .tabs span { padding: 5px 9px; border-radius: 8px; font-size: 10px; font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+  .kpi { border-radius: 12px; padding: 10px 11px; }
+  .kpi .lab { font-size: 9.5px; opacity: .75; margin-bottom: 4px; }
+  .kpi .num { font-size: 17px; font-weight: 800; letter-spacing: -.3px; }
+  .kpi .ft { font-size: 9px; opacity: .65; margin-top: 2px; }
+  .panel { border-radius: 12px; padding: 11px 12px; margin-bottom: 11px; }
+  .panel h4 { font-size: 11px; margin-bottom: 9px; display: flex; justify-content: space-between; }
+  .bars { display: flex; align-items: flex-end; gap: 5px; height: 96px; }
+  .bars i { flex: 1; border-radius: 4px 4px 2px 2px; display: block; }
+  .row { display: flex; justify-content: space-between; padding: 6px 2px; font-size: 10px; border-top: 1px dashed; }
+
+  /* ============ 方案 A：清爽专业浅色（Linear/Stripe 风） ============ */
+  .a .mock { background: #f5f7f9; }
+  .a .nav { background: #ffffff; border-right: 1px solid #eaeef0; }
+  .a .nav .logo { color: #0f3d2e; }
+  .a .nav .logo .mk { background: linear-gradient(135deg,#10b981,#059669); color: #fff; }
+  .a .nav a { color: #5c6b66; }
+  .a .nav a.act { background: #e8f7f1; color: #047857; }
+  .a .sub { color: #7a8782; }
+  .a .tabs span { background: #fff; color: #64706b; border: 1px solid #e6ebe9; }
+  .a .tabs span.on { background: #064e3b; color: #fff; border-color: #064e3b; }
+  .a .kpi { background: #fff; box-shadow: 0 2px 10px rgba(16,42,32,.05); border: 1px solid #eef1f0; }
+  .a .kpi .num { color: #12211c; }
+  .a .panel { background: #fff; border: 1px solid #eef1f0; box-shadow: 0 2px 10px rgba(16,42,32,.05); }
+  .a .bars i { background: linear-gradient(180deg,#34d399,#059669); }
+  .a .bars i:nth-child(odd) { background: linear-gradient(180deg,#93c5fd,#2563eb); }
+  .a .row { border-color: #eef1f0; color: #5b6662; }
+  .a .tag { background: #e8f7f1; color: #047857; }
+
+  /* ============ 方案 B：深色数据驾驶舱 ============ */
+  .b .mock { background: #0b1220; color: #dbe6f0; }
+  .b .nav { background: #0e1729; border-right: 1px solid #1b2942; }
+  .b .nav .logo { color: #e8f0fb; }
+  .b .nav .logo .mk { background: linear-gradient(135deg,#22d3ee,#0ea5e9); color: #04222b; }
+  .b .nav a { color: #8ea3bd; }
+  .b .nav a.act { background: linear-gradient(90deg,rgba(34,211,238,.18),rgba(34,211,238,.04)); color: #67e8f9; box-shadow: inset 2px 0 0 #22d3ee; }
+  .b .sub { color: #7186a3; }
+  .b .ttl { color: #f1f6fc; }
+  .b .tabs span { background: #111d33; color: #93a8c4; border: 1px solid #1e2d49; }
+  .b .tabs span.on { background: rgba(34,211,238,.14); color: #67e8f9; border-color: rgba(34,211,238,.5); }
+  .b .kpi { background: linear-gradient(150deg,#142340,#0f1b30); border: 1px solid #20314e; box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+  .b .kpi .num { color: #f4f9ff; }
+  .b .kpi:nth-child(1) .num { color: #67e8f9; } .b .kpi:nth-child(2) .num { color: #86efac; }
+  .b .kpi:nth-child(3) .num { color: #fcd34d; } .b .kpi:nth-child(4) .num { color: #f9a8d4; }
+  .b .panel { background: linear-gradient(150deg,#13213a,#0e1a2e); border: 1px solid #20314e; }
+  .b .bars i { background: linear-gradient(180deg,#22d3ee,#0369a1); box-shadow: 0 0 12px rgba(34,211,238,.35); }
+  .b .bars i:nth-child(odd) { background: linear-gradient(180deg,#4ade80,#15803d); box-shadow: 0 0 12px rgba(74,222,128,.3); }
+  .b .row { border-color: #1e2d49; color: #93a8c4; }
+  .b .tag { background: rgba(34,211,238,.15); color: #67e8f9; }
+
+  /* ============ 方案 C：墨绿质感·品牌渐变 ============ */
+  .c .mock { background: #f4f6f2; }
+  .c .nav { background: linear-gradient(180deg,#0c3b2c,#0a2f23); }
+  .c .nav .logo { color: #fff; }
+  .c .nav .logo .mk { background: #f0b429; color: #0a2f23; }
+  .c .nav a { color: #b7cdc3; }
+  .c .nav a.act { background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 2px 0 0 #f0b429; }
+  .c .sub { color: #6f7d74; }
+  .c .tabs span { background: #fff; color: #5e6b61; border: 1px solid #e2e8df; border-radius: 20px; }
+  .c .tabs span.on { background: linear-gradient(135deg,#15803d,#0c5e3a); color: #fff; border-color: transparent; }
+  .c .kpi { color: #fff; }
+  .c .kpi:nth-child(1){ background: linear-gradient(135deg,#166534,#14532d);}
+  .c .kpi:nth-child(2){ background: linear-gradient(135deg,#0e7490,#155e75);}
+  .c .kpi:nth-child(3){ background: linear-gradient(135deg,#a16207,#854d0e);}
+  .c .kpi:nth-child(4){ background: linear-gradient(135deg,#3f6212,#365314);}
+  .c .kpi .lab,.c .kpi .ft { color: rgba(255,255,255,.82); }
+  .c .kpi .num { color: #fff; }
+  .c .panel { background: #fff; border: 1px solid #e4e9df; box-shadow: 0 4px 14px rgba(12,59,44,.06); }
+  .c .bars i { background: linear-gradient(180deg,#f0b429,#d97706); }
+  .c .bars i:nth-child(odd) { background: linear-gradient(180deg,#4ade80,#15803d); }
+  .c .row { border-color: #e7ece3; color: #5e6b61; }
+  .c .tag { background: #e7f3ea; color: #166534; }
+
+  .note { max-width:1280px;margin:24px auto 0;background:#fff;border-radius:14px;padding:16px 20px;font-size:13px;line-height:1.8;color:#44504b;box-shadow:0 4px 16px rgba(0,0,0,.05);}
+  .note b{color:#0c3b2c;}
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>GreenGrid 前端改版 · 同一页面三种风格（均为静态效果图）</h1>
+  <p>三套用的是同一套布局骨架（左侧导航 + 顶部页签 + KPI 卡 + 图表面板），只换设计语言。现有 12 个页面共用一套全局样式，选定后我会整体替换，不动任何业务逻辑和接口。</p>
+</div>
+<div class="wrap">
+
+  <!-- 方案 A -->
+  <div class="col a">
+    <div class="col-head">
+      <span class="tag">方案 A · 推荐</span>
+      <h2>清爽专业 · 浅色 SaaS</h2>
+      <p>大留白、轻阴影、圆角卡片，墨绿主色+蓝绿辅助。最像成熟商业产品，评委/企业客户看着可信，长时间用不累。</p>
+    </div>
+    <div class="frame"><div class="mock">
+      <div class="nav">
+        <div class="logo"><span class="mk">❧</span>GreenGrid</div>
+        <a>◷ 工作台</a><a class="act">⚡ 电力交易</a><a>✦ 智能管家</a><a>▱ 模型试跑</a>
+        <a>☁ 碳信号</a><a>▤ 批量下单</a><a>▤ 订单</a><a>♟ RL路由器</a><a>🛡 合规报告</a><a>⚙ 设置</a>
+      </div>
+      <div class="main">
+        <div class="ttl">AI 数据中心电力交易决策</div>
+        <div class="sub">为 100MW AI 数据中心提供全链路交易决策 · ◐ 公开数据</div>
+        <div class="tabs"><span class="on">交易工作台</span><span>市场总览</span><span>电价分析</span><span>协同优化</span></div>
+        <div class="kpis">
+          <div class="kpi"><div class="lab">今日电费</div><div class="num">¥80.0万</div><div class="ft">170.0万kWh · 0.471元/度</div></div>
+          <div class="kpi"><div class="lab">本月优化收益</div><div class="num">¥372.8万</div><div class="ft">峰谷套利+DR+对冲</div></div>
+          <div class="kpi"><div class="lab">绿电消纳比重</div><div class="num">22.5%</div><div class="ft">目标30% · 缺口7.5pp</div></div>
+          <div class="kpi"><div class="lab">需求响应月收益</div><div class="num">¥62.0万</div><div class="ft">今年已参与5次</div></div>
+        </div>
+        <div class="panel">
+          <h4>实时市场状态 <span style="color:#059669">已发布</span></h4>
+          <div class="bars">
+            <i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i>
+            <i style="height:82%"></i><i style="height:64%"></i><i style="height:50%"></i><i style="height:38%"></i>
+            <i style="height:60%"></i><i style="height:76%"></i><i style="height:90%"></i><i style="height:70%"></i>
+          </div>
+        </div>
+        <div class="panel">
+          <h4>今日策略建议</h4>
+          <div class="row"><span>00:00-07:00 深谷</span><b style="color:#059669">储能充电 + 离线训练</b></div>
+          <div class="row"><span>19:00-21:00 尖峰</span><b style="color:#dc2626">柔性负荷全让渡</b></div>
+          <div class="row"><span>预计日节省</span><b>2.78 万元</b></div>
+        </div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- 方案 B -->
+  <div class="col b">
+    <div class="col-head">
+      <span class="tag">方案 B</span>
+      <h2>深色数据驾驶舱</h2>
+      <p>深蓝黑底+青色辉光，数字突出、科技感强，适合现场演示/大屏/比赛路演；但长时间办公略累，打印不友好。</p>
+    </div>
+    <div class="frame"><div class="mock">
+      <div class="nav">
+        <div class="logo"><span class="mk">❧</span>GreenGrid</div>
+        <a>◷ 工作台</a><a class="act">⚡ 电力交易</a><a>✦ 智能管家</a><a>▱ 模型试跑</a>
+        <a>☁ 碳信号</a><a>▤ 批量下单</a><a>▤ 订单</a><a>♟ RL路由器</a><a>🛡 合规报告</a><a>⚙ 设置</a>
+      </div>
+      <div class="main">
+        <div class="ttl">AI 数据中心电力交易决策</div>
+        <div class="sub">为 100MW AI 数据中心提供全链路交易决策 · ◐ 公开数据</div>
+        <div class="tabs"><span class="on">交易工作台</span><span>市场总览</span><span>电价分析</span><span>协同优化</span></div>
+        <div class="kpis">
+          <div class="kpi"><div class="lab">今日电费</div><div class="num">¥80.0万</div><div class="ft">170.0万kWh · 0.471元/度</div></div>
+          <div class="kpi"><div class="lab">本月优化收益</div><div class="num">¥372.8万</div><div class="ft">峰谷套利+DR+对冲</div></div>
+          <div class="kpi"><div class="lab">绿电消纳比重</div><div class="num">22.5%</div><div class="ft">目标30% · 缺口7.5pp</div></div>
+          <div class="kpi"><div class="lab">需求响应月收益</div><div class="num">¥62.0万</div><div class="ft">今年已参与5次</div></div>
+        </div>
+        <div class="panel">
+          <h4>实时市场状态 <span style="color:#67e8f9">已发布</span></h4>
+          <div class="bars">
+            <i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i>
+            <i style="height:82%"></i><i style="height:64%"></i><i style="height:50%"></i><i style="height:38%"></i>
+            <i style="height:60%"></i><i style="height:76%"></i><i style="height:90%"></i><i style="height:70%"></i>
+          </div>
+        </div>
+        <div class="panel">
+          <h4>今日策略建议</h4>
+          <div class="row"><span>00:00-07:00 深谷</span><b style="color:#86efac">储能充电 + 离线训练</b></div>
+          <div class="row"><span>19:00-21:00 尖峰</span><b style="color:#fca5a5">柔性负荷全让渡</b></div>
+          <div class="row"><span>预计日节省</span><b style="color:#67e8f9">2.78 万元</b></div>
+        </div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- 方案 C -->
+  <div class="col c">
+    <div class="col-head">
+      <span class="tag">方案 C</span>
+      <h2>墨绿金 · 品牌质感</h2>
+      <p>保留你们现有墨绿基因但做精致：侧栏渐变、金色点缀、KPI 用深色渐变卡，品牌感最强、最有"绿电"味道。</p>
+    </div>
+    <div class="frame"><div class="mock">
+      <div class="nav">
+        <div class="logo"><span class="mk">❧</span>GreenGrid</div>
+        <a>◷ 工作台</a><a class="act">⚡ 电力交易</a><a>✦ 智能管家</a><a>▱ 模型试跑</a>
+        <a>☁ 碳信号</a><a>▤ 批量下单</a><a>▤ 订单</a><a>♟ RL路由器</a><a>🛡 合规报告</a><a>⚙ 设置</a>
+      </div>
+      <div class="main">
+        <div class="ttl">AI 数据中心电力交易决策</div>
+        <div class="sub">为 100MW AI 数据中心提供全链路交易决策 · ◐ 公开数据</div>
+        <div class="tabs"><span class="on">交易工作台</span><span>市场总览</span><span>电价分析</span><span>协同优化</span></div>
+        <div class="kpis">
+          <div class="kpi"><div class="lab">今日电费</div><div class="num">¥80.0万</div><div class="ft">170.0万kWh · 0.471元/度</div></div>
+          <div class="kpi"><div class="lab">本月优化收益</div><div class="num">¥372.8万</div><div class="ft">峰谷套利+DR+对冲</div></div>
+          <div class="kpi"><div class="lab">绿电消纳比重</div><div class="num">22.5%</div><div class="ft">目标30% · 缺口7.5pp</div></div>
+          <div class="kpi"><div class="lab">需求响应月收益</div><div class="num">¥62.0万</div><div class="ft">今年已参与5次</div></div>
+        </div>
+        <div class="panel">
+          <h4>实时市场状态 <span style="color:#15803d">已发布</span></h4>
+          <div class="bars">
+            <i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i>
+            <i style="height:82%"></i><i style="height:64%"></i><i style="height:50%"></i><i style="height:38%"></i>
+            <i style="height:60%"></i><i style="height:76%"></i><i style="height:90%"></i><i style="height:70%"></i>
+          </div>
+        </div>
+        <div class="panel">
+          <h4>今日策略建议</h4>
+          <div class="row"><span>00:00-07:00 深谷</span><b style="color:#15803d">储能充电 + 离线训练</b></div>
+          <div class="row"><span>19:00-21:00 尖峰</span><b style="color:#dc2626">柔性负荷全让渡</b></div>
+          <div class="row"><span>预计日节省</span><b>2.78 万元</b></div>
+        </div>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<div class="note">
+  <b>我的建议：</b>选 <b>方案 A（清爽浅色）</b> 做默认主风格——企业级产品和比赛评委最买账，也最耐看；如果你想要路演大屏模式，可以在 A 的基础上再做一个"深色驾驶舱"开关（方案 B 的配色留着用），一套代码两套皮肤。<br>
+  不管选哪套，改动都只在全局样式与少量通用组件：①配色/圆角/阴影设计令牌 ②侧栏与导航 ③卡片/按钮/表单/表格/页签统一升级 ④标题层级与间距节奏，业务代码、接口、数据一行不动，改完全部门禁照常跑。回复 A / B / C（或"A 为主、B 做深色开关"）即可开工。
+</div>
+</body>
+</html>

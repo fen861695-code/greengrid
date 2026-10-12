@@ -66,3 +66,7 @@ rl_policy.json
 
 # lark-cli raw response dumps (created during live feishu bridge calls)
 backend/download.txt
+
+
+# 本地运行数据(真实飞书台账令牌/本地 sqlite, 不入库)
+backend/data/
