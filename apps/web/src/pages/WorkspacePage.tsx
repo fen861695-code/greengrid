@@ -64,10 +64,10 @@ const MODE_OPTIONS: {
   icon: typeof Brain
   color: string
 }[] = [
-  { value: 'smart', label: '智能推荐', desc: '自动平衡质量、成本和能耗', icon: Brain, color: '#1a8f5c' },
-  { value: 'economy', label: '经济优先', desc: '最低成本和能耗', icon: TrendingDown, color: '#2e7e58' },
-  { value: 'quality', label: '高质量优先', desc: '最强模型，最佳效果', icon: Sparkles, color: '#6d4aa0' },
-  { value: 'manual', label: '手动选择', desc: '自己指定模型和档位', icon: Settings2, color: '#5f726b' },
+  { value: 'smart', label: '智能推荐', desc: '自动平衡质量、成本和能耗', icon: Brain, color: 'var(--green)' },
+  { value: 'economy', label: '经济优先', desc: '最低成本和能耗', icon: TrendingDown, color: 'var(--green)' },
+  { value: 'quality', label: '高质量优先', desc: '最强模型，最佳效果', icon: Sparkles, color: 'var(--purple-fg)' },
+  { value: 'manual', label: '手动选择', desc: '自己指定模型和档位', icon: Settings2, color: 'var(--muted)' },
 ]
 
 export function WorkspacePage() {

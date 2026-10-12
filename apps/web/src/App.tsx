@@ -5,6 +5,7 @@ import { BatchOrderPage } from './pages/BatchOrderPage'
 import { CarbonSignalPage } from './pages/CarbonSignalPage'
 import { ChatPage } from './pages/ChatPage'
 import { CompliancePage } from './pages/CompliancePage'
+import { DashboardPage } from './pages/DashboardPage'
 import { OrderDetailPage } from './pages/OrderDetailPage'
 import { OrdersPage } from './pages/OrdersPage'
 import { PassportPage } from './pages/PassportPage'
@@ -18,7 +19,8 @@ export function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<WorkspacePage />} />
+        <Route index element={<DashboardPage />} />
+        <Route path="recommend" element={<WorkspacePage />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="preview" element={<PreviewPage />} />
         <Route path="electricity" element={<ElectricityPage />} />

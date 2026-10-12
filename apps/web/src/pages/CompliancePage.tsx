@@ -40,7 +40,7 @@ export function CompliancePage() {
   const r = report.data
   const summary = r.summary
   const score = summary.compliance_score_percent
-  const scoreColor = score >= 80 ? '#237451' : score >= 50 ? '#8a630f' : '#a13d3d'
+  const scoreColor = score >= 80 ? 'var(--green)' : score >= 50 ? 'var(--warn-fg)' : 'var(--bad-fg)'
 
   return (
     <main className="page compliance-page">
@@ -82,14 +82,14 @@ export function CompliancePage() {
       <section className="compliance-overview">
         <div className="compliance-score-ring">
           <svg viewBox="0 0 120 120" width="120" height="120">
-            <circle cx="60" cy="60" r="52" fill="none" stroke="#e8edeb" strokeWidth="10" />
+            <circle cx="60" cy="60" r="52" fill="none" stroke="var(--surface-3)" strokeWidth="10" />
             <circle
               cx="60" cy="60" r="52" fill="none" stroke={scoreColor} strokeWidth="10"
               strokeDasharray={`${String((score / 100) * 326.7)} 326.7`}
               strokeLinecap="round" transform="rotate(-90 60 60)"
             />
             <text x="60" y="55" textAnchor="middle" fontSize="28" fontWeight="700" fill={scoreColor}>{score.toFixed(1)}%</text>
-            <text x="60" y="75" textAnchor="middle" fontSize="11" fill="#63706c">合规评分</text>
+            <text x="60" y="75" textAnchor="middle" fontSize="11" fill="var(--muted)">合规评分</text>
           </svg>
         </div>
 

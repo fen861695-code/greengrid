@@ -43,12 +43,12 @@ function formatEquivalent(value: number, unit: string): string {
 /** Carbon level: 0-100 score based on grams (lower is greener) */
 function carbonLevel(grams: number): { score: number; label: string; color: string } {
   // Reference scale: 0.001g = excellent, 0.1g = moderate, 1g+ = high
-  if (grams < 0.01) return { score: 95, label: '极低', color: '#1a8f5c' }
-  if (grams < 0.05) return { score: 80, label: '很低', color: '#2e9e63' }
-  if (grams < 0.2) return { score: 60, label: '较低', color: '#6fa85a' }
-  if (grams < 0.5) return { score: 40, label: '中等', color: '#d4940a' }
-  if (grams < 1) return { score: 25, label: '较高', color: '#d4760a' }
-  return { score: 10, label: '高', color: '#c0392b' }
+  if (grams < 0.01) return { score: 95, label: '极低', color: 'var(--green)' }
+  if (grams < 0.05) return { score: 80, label: '很低', color: 'var(--green)' }
+  if (grams < 0.2) return { score: 60, label: '较低', color: 'var(--green)' }
+  if (grams < 0.5) return { score: 40, label: '中等', color: 'var(--warn-fg)' }
+  if (grams < 1) return { score: 25, label: '较高', color: 'var(--warn-fg)' }
+  return { score: 10, label: '高', color: 'var(--bad-fg)' }
 }
 
 interface RecommendationCardProps {
@@ -150,7 +150,7 @@ export function RecommendationCard({
             <div className="carbon-gauge-track">
               <div
                 className="carbon-gauge-fill"
-                style={{ width: `${level.score}%`, background: `linear-gradient(90deg, #1a8f5c, ${level.color})` }}
+                style={{ width: `${level.score}%`, background: `linear-gradient(90deg, var(--green), ${level.color})` }}
               />
               <div className="carbon-gauge-marker" style={{ left: `${level.score}%` }} />
             </div>

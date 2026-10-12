@@ -215,7 +215,7 @@ export function CarbonCalendarHeatmap({ showHeader = true }: { showHeader?: bool
                         y1={p1.y}
                         x2={p2.x}
                         y2={p2.y}
-                        stroke="#94a3b8"
+                        stroke="var(--muted)"
                         strokeWidth="0.5"
                         strokeDasharray="2,3"
                       />
@@ -263,13 +263,13 @@ export function CarbonCalendarHeatmap({ showHeader = true }: { showHeader?: bool
                     opacity={0.85}
                     style={{ transition: 'r 0.3s ease' }}
                   />
-                  <circle cx={pos.x} cy={pos.y} r={3} fill="#fff" opacity={0.9} />
+                  <circle cx={pos.x} cy={pos.y} r={3} fill="var(--surface)" opacity={0.9} />
                   <text
                     x={pos.labelX}
                     y={pos.labelY}
                     textAnchor={pos.anchor}
                     className="region-label"
-                    fill={isSelected ? color : '#cbd5e1'}
+                    fill={isSelected ? color : 'var(--muted)'}
                     fontSize={isSelected ? 13 : 11}
                     fontWeight={isSelected ? 700 : 500}
                   >
@@ -280,7 +280,7 @@ export function CarbonCalendarHeatmap({ showHeader = true }: { showHeader?: bool
                     y={pos.labelY + 14}
                     textAnchor={pos.anchor}
                     className="region-value"
-                    fill={isSelected ? color : '#94a3b8'}
+                    fill={isSelected ? color : 'var(--muted)'}
                     fontSize={isSelected ? 12 : 10}
                     fontWeight={600}
                   >

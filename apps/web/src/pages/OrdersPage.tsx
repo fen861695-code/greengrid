@@ -49,7 +49,7 @@ export function OrdersPage() {
       </div>
       {orders.isLoading && <LoadingState label="读取订单" />}
       {orders.isError && <ErrorState message="订单列表暂时不可用。" />}
-      {visible && visible.length === 0 && <div className="empty-state"><FilePlus2 aria-hidden="true" /><strong>暂无订单</strong><Link to="/">创建第一笔订单</Link></div>}
+      {visible && visible.length === 0 && <div className="empty-state"><FilePlus2 aria-hidden="true" /><strong>暂无订单</strong><Link to="/orders/new">创建第一笔订单</Link></div>}
       {visible && visible.length > 0 && (
         <div className="table-wrap">
           <table className="data-table orders-table">

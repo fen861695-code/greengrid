@@ -1,5 +1,57 @@
 // Electricity market API helper (plain fetch, not in OpenAPI schema yet)
 
+export interface AutoStage {
+  key: string
+  label: string
+  status: 'ok' | 'warn' | 'skipped' | 'fail' | 'error'
+  metrics: Record<string, unknown>
+  detail?: string
+}
+export interface AutoAction {
+  rule: string
+  title: string
+  basis: string[]
+  instruction: string
+  [k: string]: unknown
+}
+export interface AutoRun {
+  run_id: string
+  started_at: string
+  price_source?: string
+  price_source_zh?: string
+  stages: AutoStage[]
+  actions: AutoAction[]
+  kpis: Record<string, number | string>
+  policy_basis: { key: string; name: string; point: string }[]
+  periods?: Record<string, unknown>[]
+  pushed?: { mode: string; message_id: string | null } | null
+}
+
+export interface MengxiDoc {
+  document_id: string
+  channel_id: string
+  channel_name?: string
+  title: string
+  create_time?: string | null
+  attachments: { path: string; name: string }[]
+  has_spreadsheet: boolean
+}
+
+export interface SpotFile {
+  filename: string
+  size_kb: number
+  mtime?: string
+  ok: boolean
+  province?: string | null
+  date?: string | null
+  points?: number
+  granularity?: string
+  min?: number
+  max?: number
+  avg?: number
+  error?: string
+}
+
 const BASE = '/api/v1/electricity'
 
 async function get<T>(path: string): Promise<T> {
@@ -162,7 +214,24 @@ export type PublicManifest = {
   weather_archive_available: boolean; weather_date_range: string[]
   weather_forecast_available: boolean
   workloads: Record<string, { label: string; available: boolean; days: number }>
-  de_price_available: boolean; de_price_days: number; note: string
+  de_price_available: boolean; de_price_days: number
+  shandong_spot_available: boolean; shandong_spot_dates: string[]
+  shandong_spot_province: string; note: string
+}
+
+export type ShandongSpotMeta = {
+  available: boolean; province: string; market: string; unit: string
+  granularity: string; date_range: string[]; day_count: number; source_note: string
+}
+
+export type ShandongSpotDay = {
+  province: string; date: string; hours: string[]
+  price_yuan_mwh: number[]; price_yuan_kwh: number[]
+  rt_price_yuan_mwh_hourly: (number | null)[]
+  daily_avg_yuan_mwh: number
+  peak_hour: number; peak_price_yuan_mwh: number
+  trough_hour: number; trough_price_yuan_mwh: number
+  negative_hours: number[]; unit: string; data_lineage: string
 }
 
 export type GreenCurve = {
@@ -528,6 +597,46 @@ export type GreenCertLedger = {
   lineage?: string; demo_note?: string
 }
 
+export type RollingLogItem = {
+  at_hour: number
+  action: 'hold' | 'replan'
+  triggers: string[]
+  adjustment_mwh: number
+  safety_verdict: string
+  violations: string[]
+  price_dev_pct?: number
+  bias_rigid_mw?: number
+}
+export type RollingReplay = {
+  lineage: string
+  policy: string
+  backtest_evidence: Record<string, unknown>
+  points: number
+  roll_log: RollingLogItem[]
+  replan_count: number
+  hold_count: number
+  costs_yuan: Record<string, number>
+  savings_yuan: Record<string, number>
+  savings_pct: Record<string, number>
+  peak_real_mw: Record<string, number>
+  green_share_pct: Record<string, number>
+  rigid_forecast_mae_mw: number
+  total_adjustment_mwh: number
+  safety_violation_count: number
+  series: {
+    hours: number[]
+    prices_da: number[]
+    prices_now: number[]
+    rigid_real_mw: number[]
+    flex_baseline_mw: number[]
+    flex_dayahead_mw: number[]
+    flex_rolling_mw: number[]
+    green_real: number[]
+  }
+  note: string
+  demo_inputs?: Record<string, unknown>
+}
+
 export const electricityApi = {
   overview: () => get<MarketOverview>('/overview'),
   price: () => get<PriceData>('/price'),
@@ -555,6 +664,12 @@ export const electricityApi = {
     post<{ ok: boolean; day: PublicWorkloadDay; status: DataSourceStatus }>(
       '/public-data/workload-apply',
       { source, day_index: dayIndex, cluster_it_mw: clusterMw }),
+  shandongSpotMeta: () => get<ShandongSpotMeta>('/public-data/shandong-spot/meta'),
+  shandongSpot: (date: string) =>
+    get<ShandongSpotDay>(`/public-data/shandong-spot?date=${date}`),
+  applyShandongSpot: (date: string) =>
+    post<{ ok: boolean; day: ShandongSpotDay; status: DataSourceStatus }>(
+      '/public-data/shandong-spot-apply', { date }),
   jointForecast: (params: {
     date: string; source: string; dayIndex: number
     pvMw: number; windMw: number; clusterMw: number
@@ -596,7 +711,32 @@ export const electricityApi = {
   energyCheck: (body: Record<string, unknown>) => post<EnergyCheck>('/energy-review/check', body),
   greenCertLedger: (body: Record<string, unknown>) => post<GreenCertLedger>('/green-cert/ledger', body),
   greenCertDemo: () => post<GreenCertLedger>('/green-cert/demo', {}),
-  async importCsv(domain: string, file: File): Promise<ImportOutcome> {
+  rollingEvidence: () =>
+    get<Record<string, unknown>>('/rolling/evidence'),
+  rollingDemo: () => post<RollingReplay>('/rolling/demo', {}),
+  rollingReplay: (body: Record<string, unknown>) =>
+    post<RollingReplay>('/rolling/replay', body),
+  autoRules: () =>
+    get<{ defaults: Record<string, unknown>; policy_basis: AutoRun['policy_basis'] }>(
+      '/autopilot/rules',
+    ),
+  autoRun: (body: Record<string, unknown>) => post<AutoRun>('/autopilot/run', body),
+  autoRuns: () => get<{ runs: AutoRun[] }>('/autopilot/runs'),
+  autoNotify: (runId: string) =>
+    post<{ mode: string; message_id: string | null }>('/autopilot/notify', { run_id: runId }),
+  spotInbox: () => get<{ inbox_dir: string; files: SpotFile[] }>('/spot/inbox'),
+  spotFetch: (url: string, filename?: string, cookie?: string, referer?: string) =>
+    post<{ ok: boolean; file: Record<string, unknown>; files: SpotFile[] }>(
+      '/spot/fetch', { url, filename, cookie: cookie || null, referer: referer || null },
+    ),
+  spotApply: (filename: string) =>
+    post<{ ok: boolean; meta: Record<string, unknown> }>('/spot/apply', { filename }),
+  mengxiChannels: () => get<{ channels: { channel_id: string; name: string }[] }>('/mengxi/channels'),
+  mengxiSearch: (keyword: string) =>
+    post<{ keyword: string; count: number; documents: MengxiDoc[] }>('/mengxi/search', { keyword }),
+  mengxiPull: (documentId: string) =>
+    post<{ ok: boolean; title: string; saved: string[]; files: SpotFile[] }>('/mengxi/pull', { document_id: documentId }),
+    async importCsv(domain: string, file: File): Promise<ImportOutcome> {
     const form = new FormData()
     form.append('file', file)
     const res = await fetch(`${BASE}/import/${domain}`, { method: 'POST', body: form })

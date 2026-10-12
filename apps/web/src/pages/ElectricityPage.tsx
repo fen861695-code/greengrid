@@ -4,13 +4,14 @@ import {
   CheckCircle2, CircleDollarSign, Clock, FileText, Gauge, Leaf,
   LineChart as LineIcon, MessageSquare, PieChart as PieIcon, PlugZap, Radio,
   BatteryCharging, BookOpenCheck, FileDown, Network, Receipt, RotateCcw, Send, ShieldAlert, ShieldCheck, ListChecks, Timer, TrendingDown, TrendingUp, Workflow,
-  ScrollText, Award, Upload, Users, Zap,
+  ScrollText, Award, Upload, Users, Zap, DownloadCloud,
 } from 'lucide-react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend,
   Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { useState, type CSSProperties } from 'react'
+import { useState, useEffect, type CSSProperties } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { PageHeader } from '../components/PageHeader'
 import {
@@ -18,19 +19,22 @@ import {
   type DataSourceStatus, type GreenCurve, type ImportOutcome,
   type CapabilityProfile, type JointForecast, type OptimizeResult, type SafetyReview,
   type CarbonBill, type DrCase, type EnergyCheck, type GreenCertLedger, type SafetyRules, type SglsResult, type SettlementReview, type StoragePlan, type WorkloadFlex,
+  type RollingReplay,
+  type AutoRun, type SpotFile, type MengxiDoc,
 } from '../api/electricity'
 
 const TABS = [
-  { key: 'workbench', label: '交易工作台', icon: Gauge },
-  { key: 'market', label: '市场总览', icon: Radio },
-  { key: 'price', label: '电价分析', icon: TrendingUp },
-  { key: 'load', label: '负荷调度', icon: Battery },
-  { key: 'coordination', label: '协同优化', icon: Zap },
-  { key: 'strategy', label: '交易策略', icon: LineIcon },
-  { key: 'green', label: '绿电合规', icon: Leaf },
-  { key: 'dr', label: '需求响应', icon: PlugZap },
-  { key: 'settlement', label: '结算对账', icon: Receipt },
-  { key: 'feishu', label: '飞书联动', icon: MessageSquare },
+  { key: 'workbench', label: '交易工作台', icon: Gauge, desc: '交易员工作台：申报待办、中长期合约与执行进度一屏掌握。' },
+  { key: 'autopilot', label: '自动驾驶', icon: Workflow, desc: '一键自动跑完：数据盘点→联合预测→日前优化→储能→安全校验→生成执行指令并推飞书。' },
+  { key: 'market', label: '市场总览', icon: Radio, desc: '蒙西工商业峰谷分时/现货背景、各省电价与绿证价格横向对照（蒙西为主地区）。' },
+  { key: 'price', label: '电价分析', icon: TrendingUp, desc: '96 点电价曲线、峰谷价差分析，并可接入国内官方峰谷电价表。' },
+  { key: 'load', label: '负荷调度', icon: Battery, desc: '机房负荷曲线、算力任务时移潜力与可调能力画像。' },
+  { key: 'coordination', label: '协同优化', icon: Zap, desc: '负荷×电价×绿电联合寻优：真实数据回测、联合预测、储能策略与日内滚动。' },
+  { key: 'strategy', label: '交易策略', icon: LineIcon, desc: '中长期 + 现货 + 绿电组合交易策略与收益测算。' },
+  { key: 'green', label: '绿电合规', icon: Leaf, desc: '绿电消纳、多租户碳账单、绿证台账与节能审查合规闭环。' },
+  { key: 'dr', label: '需求响应', icon: PlugZap, desc: '需求响应与虚拟电厂：可调能力、申报、执行与补偿复盘。' },
+  { key: 'settlement', label: '结算对账', icon: Receipt, desc: '结算对账：偏差考核、系统事前账与企业真实电费单复盘。' },
+  { key: 'feishu', label: '飞书联动', icon: MessageSquare, desc: '七大飞书智能体团队：问答、推群、审批、任务、文档、台账协同。' },
 ] as const
 
 type TabKey = typeof TABS[number]['key']
@@ -156,20 +160,20 @@ function MarketTab() {
   return (
     <div className="el-tab">
       <div className="el-stat-grid">
-        <StatCard icon={TrendingUp} label="日前均价" value={`${o.day_ahead_avg} 元/kWh`} sub={`较昨日 ${o.day_ahead_change}%`} color="#00d4ff" />
+        <StatCard icon={TrendingUp} label="分时均价" value={`${o.day_ahead_avg} 元/kWh`} sub="工商业代理购电·220kV" color="#00d4ff" />
         <StatCard icon={ArrowUpRight} label="最高电价" value={`${o.peak_price} 元`} sub="18:00 晚高峰" color="#ef4444" />
-        <StatCard icon={ArrowDownRight} label="最低电价" value={`${o.valley_price} 元`} sub="12:00 光伏大发" color="#10b981" />
+        <StatCard icon={ArrowDownRight} label="最低电价" value={`${o.valley_price} 元`} sub="00-03 / 11-15 谷段" color="#10b981" />
         <StatCard icon={Leaf} label="绿证价格" value={`${o.green_cert_price} 元/张`} sub={`环境溢价 ${o.green_premium} 元/度`} color="#8b5cf6" />
       </div>
 
       <Card>
-        <h3><Radio size={16} /> 八省现货市场对比（元/kWh）</h3>
+        <h3><Radio size={16} /> 各省电价对比（蒙西为官方峰谷分时，其余为现货区间对照，元/kWh）</h3>
         <ResponsiveContainer width="100%" height={320}>
           <BarChart data={data.provinces.map(p => ({ name: p.name, 最高: p.da_max, 最低: p.da_min, 均价: p.avg }))}>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-            <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
-            <YAxis stroke="#94a3b8" fontSize={12} />
-            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <XAxis dataKey="name" stroke="var(--muted)" fontSize={12} />
+            <YAxis stroke="var(--muted)" fontSize={12} />
+            <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
             <Legend />
             <Bar dataKey="最高" fill="#ef4444" radius={[4, 4, 0, 0]} />
             <Bar dataKey="均价" fill="#00d4ff" radius={[4, 4, 0, 0]} />
@@ -228,9 +232,9 @@ function PriceTab() {
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-            <XAxis dataKey="hour" stroke="#94a3b8" fontSize={11} />
-            <YAxis stroke="#94a3b8" fontSize={12} domain={[0, 1]} />
-            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} formatter={(v) => `${Number(v).toFixed(3)} 元/kWh`} />
+            <XAxis dataKey="hour" stroke="var(--muted)" fontSize={11} />
+            <YAxis stroke="var(--muted)" fontSize={12} domain={[0, 1]} />
+            <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} formatter={(v) => `${Number(v).toFixed(3)} 元/kWh`} />
             <Area type="monotone" dataKey="电价" stroke="#00d4ff" strokeWidth={2} fill="url(#priceGrad)" />
             <Line type="monotone" dataKey="合约价" stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="5 5" dot={false} />
           </AreaChart>
@@ -242,9 +246,9 @@ function PriceTab() {
         <ResponsiveContainer width="100%" height={280}>
           <LineChart data={weeklyData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-            <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} />
-            <YAxis stroke="#94a3b8" fontSize={12} />
-            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <XAxis dataKey="date" stroke="var(--muted)" fontSize={12} />
+            <YAxis stroke="var(--muted)" fontSize={12} />
+            <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
             <Legend />
             <Line type="monotone" dataKey="最高" stroke="#ef4444" strokeWidth={2} dot={{ r: 3 }} />
             <Line type="monotone" dataKey="均价" stroke="#00d4ff" strokeWidth={2} dot={{ r: 3 }} />
@@ -280,7 +284,7 @@ function LoadTab() {
               <Pie data={data.structure} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e) => `${String(e.name ?? '')} ${String(e.value ?? '')}MW`}>
                 {data.structure.map((s, i) => <Cell key={i} fill={s.color} />)}
               </Pie>
-              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+              <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
             </PieChart>
           </ResponsiveContainer>
         </Card>
@@ -304,12 +308,12 @@ function LoadTab() {
         <ResponsiveContainer width="100%" height={320}>
           <AreaChart data={curveData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-            <XAxis dataKey="hour" stroke="#94a3b8" fontSize={11} />
-            <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} domain={[50, 115]} />
-            <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" fontSize={12} domain={[0, 1]} />
-            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <XAxis dataKey="hour" stroke="var(--muted)" fontSize={11} />
+            <YAxis yAxisId="left" stroke="var(--muted)" fontSize={12} domain={[50, 115]} />
+            <YAxis yAxisId="right" orientation="right" stroke="var(--muted)" fontSize={12} domain={[0, 1]} />
+            <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
             <Legend />
-            <Area yAxisId="left" type="monotone" dataKey="原始负荷" stroke="#64748b" fill="#64748b30" strokeWidth={2} />
+            <Area yAxisId="left" type="monotone" dataKey="原始负荷" stroke="var(--muted)" fill="#64748b30" strokeWidth={2} />
             <Area yAxisId="left" type="monotone" dataKey="优化负荷" stroke="#00d4ff" fill="#00d4ff20" strokeWidth={2} />
             <Line yAxisId="right" type="monotone" dataKey="电价" stroke="#f59e0b" strokeWidth={1.5} dot={false} />
           </AreaChart>
@@ -344,7 +348,7 @@ function StrategyTab() {
               <Pie data={data.mix} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e) => `${String(e.name ?? '')} ${String(e.value ?? '')}%`}>
                 {data.mix.map((m, i) => <Cell key={i} fill={m.color} />)}
               </Pie>
-              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} formatter={(v, n) => {
+              <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} formatter={(v, n) => {
                 const item = data.mix.find(m => m.name === String(n))
                 return [`${String(v)}% · ${item?.price ?? ''} 元/kWh`, String(n)]
               }} />
@@ -372,10 +376,10 @@ function StrategyTab() {
         <ResponsiveContainer width="100%" height={320}>
           <BarChart data={bidData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-            <XAxis dataKey="hour" stroke="#94a3b8" fontSize={11} />
-            <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
-            <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" fontSize={12} domain={[0, 1]} />
-            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <XAxis dataKey="hour" stroke="var(--muted)" fontSize={11} />
+            <YAxis yAxisId="left" stroke="var(--muted)" fontSize={12} />
+            <YAxis yAxisId="right" orientation="right" stroke="var(--muted)" fontSize={12} domain={[0, 1]} />
+            <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
             <Legend />
             <Bar yAxisId="left" dataKey="刚性" stackId="a" fill="#00d4ff" />
             <Bar yAxisId="left" dataKey="弹性" stackId="a" fill="#ff6b35" />
@@ -464,13 +468,13 @@ function CarbonBillCard() {
           ))}
         </tbody>
       </table>
-      {err && <div style={{ color: '#b91c1c', fontSize: 12 }}>{err}</div>}
+      {err && <div style={{ color: 'var(--bad-fg)', fontSize: 12 }}>{err}</div>}
 
       {res && t && (
         <>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>
             因子 {res.factor_kgco2_per_kwh} kgCO₂/kWh · {res.factor_lineage} · {res.factor_source}
-            {res.lineage === 'simulated_demo' && <span style={{ color: '#b45309' }}> · ◐ {res.demo_note}</span>}
+            {res.lineage === 'simulated_demo' && <span style={{ color: 'var(--warn-fg)' }}> · ◐ {res.demo_note}</span>}
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
             {[['总用电(万kWh)', (t.energy_kwh / 10000).toFixed(1)],
@@ -488,7 +492,7 @@ function CarbonBillCard() {
             {res.carbon_price_scenario && (
               <div style={{ minWidth: 140, padding: '8px 10px', borderRadius: 10, background: 'rgba(34,197,94,.1)' }}>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>市场法碳成本情景(元)</div>
-                <div style={{ fontSize: 16, fontWeight: 600, color: '#15803d' }}>
+                <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--ok-fg)' }}>
                   {res.carbon_price_scenario.market_cost_yuan.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}
                 </div>
               </div>
@@ -501,7 +505,7 @@ function CarbonBillCard() {
               <YAxis fontSize={11} unit="t" />
               <Tooltip />
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="位置法t" fill="#94a3b8" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="位置法t" fill="var(--muted)" radius={[4, 4, 0, 0]} />
               <Bar dataKey="市场法t" fill="#22c55e" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
@@ -518,7 +522,7 @@ function CarbonBillCard() {
                   <td style={{ padding: 4 }}>{b.share_of_energy_pct}%</td>
                   <td style={{ padding: 4 }}>{(b.market_based_kg / 1000).toFixed(2)}</td>
                   <td style={{ padding: 4 }}>{b.share_of_market_emission_pct}%</td>
-                  <td style={{ padding: 4, color: b.green_certified ? '#15803d' : '#b45309' }}>
+                  <td style={{ padding: 4, color: b.green_certified ? 'var(--ok-fg)' : 'var(--warn-fg)' }}>
                     {b.green_certified ? '✓已抵扣' : '无凭证不抵扣'}
                   </td>
                 </tr>
@@ -541,7 +545,7 @@ function EnergyReviewCard() {
   const [res, setRes] = useState<EnergyCheck | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const verdictColor: Record<string, string> = { pass: '#15803d', warn: '#b45309', fail: '#b91c1c' }
+  const verdictColor: Record<string, string> = { pass: 'var(--ok-fg)', warn: 'var(--warn-fg)', fail: 'var(--bad-fg)' }
   const verdictZh: Record<string, string> = { pass: '✓ 达标', warn: '⚠ 弱项', fail: '✗ 不达标' }
   const run = async () => {
     setBusy(true); setErr(null)
@@ -584,7 +588,7 @@ function EnergyReviewCard() {
         </label>
         <button className="el-quick-btn" disabled={busy} onClick={run}><ScrollText size={14} /> 开始自查</button>
       </div>
-      {err && <div style={{ color: '#b91c1c', fontSize: 12 }}>{err}</div>}
+      {err && <div style={{ color: 'var(--bad-fg)', fontSize: 12 }}>{err}</div>}
       {res && (
         <>
           <div style={{ padding: '8px 12px', borderRadius: 10, background: banner[res.overall],
@@ -689,11 +693,11 @@ function GreenCertCard() {
         <button className="el-quick-btn" disabled={busy} onClick={() => run(false)}><Award size={14} /> 汇总并核查覆盖</button>
         <button className="el-quick-btn" disabled={busy} onClick={() => run(true)}>公开数据模拟演练</button>
       </div>
-      {err && <div style={{ color: '#b91c1c', fontSize: 12 }}>{err}</div>}
+      {err && <div style={{ color: 'var(--bad-fg)', fontSize: 12 }}>{err}</div>}
       {res && t && (
         <>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>
-            {res.policy_ref}{res.lineage === 'simulated_demo' && <span style={{ color: '#b45309' }}> · ◐ {res.demo_note}</span>}
+            {res.policy_ref}{res.lineage === 'simulated_demo' && <span style={{ color: 'var(--warn-fg)' }}> · ◐ {res.demo_note}</span>}
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
             {[['累计买入(MWh)', t.purchased_mwh], ['已核销(MWh)', t.retired_mwh], ['持有余额(MWh)', t.held_mwh]].map(([l, v]) => (
@@ -707,7 +711,7 @@ function GreenCertCard() {
               <div style={{ minWidth: 130, padding: '8px 10px', borderRadius: 10,
                 background: cov.all_covered ? 'rgba(34,197,94,.1)' : 'rgba(239,68,68,.1)' }}>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>凭证覆盖率</div>
-                <div style={{ fontSize: 16, fontWeight: 600, color: cov.all_covered ? '#15803d' : '#b91c1c' }}>{cov.totals.coverage_pct}%</div>
+                <div style={{ fontSize: 16, fontWeight: 600, color: cov.all_covered ? 'var(--ok-fg)' : 'var(--bad-fg)' }}>{cov.totals.coverage_pct}%</div>
               </div>
             )}
           </div>
@@ -726,7 +730,7 @@ function GreenCertCard() {
                     <td style={{ padding: 4 }}>{(x.retired_cert_kwh / 10000).toFixed(2)}</td>
                     <td style={{ padding: 4 }}>{(x.shortfall_kwh / 10000).toFixed(2)}</td>
                     <td style={{ padding: 4 }}>{x.coverage_pct}%</td>
-                    <td style={{ padding: 4, color: x.verdict === 'covered' ? '#15803d' : '#b91c1c' }}>
+                    <td style={{ padding: 4, color: x.verdict === 'covered' ? 'var(--ok-fg)' : 'var(--bad-fg)' }}>
                       {x.verdict === 'covered' ? '✓ 可抵扣' : '✗ 缺口不抵扣'}
                     </td>
                   </tr>
@@ -765,12 +769,12 @@ function GreenTab() {
         <ResponsiveContainer width="100%" height={280}>
           <BarChart data={holdingData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-            <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
-            <YAxis stroke="#94a3b8" fontSize={12} />
-            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <XAxis dataKey="month" stroke="var(--muted)" fontSize={12} />
+            <YAxis stroke="var(--muted)" fontSize={12} />
+            <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
             <Legend />
             <Bar dataKey="已签约" fill="#10b981" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="目标" fill="#64748b" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="目标" fill="var(--muted)" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </Card>
@@ -822,7 +826,7 @@ function DRTab() {
       <div className="el-stat-grid">
         <StatCard icon={PlugZap} label="可申报容量" value={`${cap.capacity} MW`} sub={cap.flexible_load} color="#00d4ff" />
         <StatCard icon={Timer} label="响应速度" value={cap.speed} sub={`持续 ${cap.duration}`} color="#f59e0b" />
-        <StatCard icon={CircleDollarSign} label="广东削峰补偿" value="2.7 元/kWh" sub="填谷 0.298 元/kWh" color="#10b981" />
+        <StatCard icon={CircleDollarSign} label="蒙西日前削峰上限" value="1.50 元/kWh" sub="紧急容量最高 3 元/kWh" color="#10b981" />
         <StatCard icon={TrendingUp} label="近期累计收益" value={`¥${fmtWan(totalRevenue)}`} sub={`${data.history.length} 次响应`} color="#8b5cf6" />
       </div>
 
@@ -872,12 +876,12 @@ function DRTab() {
 
 /* ============================ Settlement ============================ */
 const LINE_STATUS_ZH: Record<string, { zh: string; color: string }> = {
-  matched: { zh: '✓ 对上', color: '#15803d' },
-  watch: { zh: '留意', color: '#b45309' },
-  mismatch: { zh: '差异大', color: '#b91c1c' },
-  awaiting_bill: { zh: '待账单', color: '#b45309' },
-  unestimated: { zh: '系统漏估', color: '#b45309' },
-  empty: { zh: '未发生', color: '#6b7280' },
+  matched: { zh: '✓ 对上', color: 'var(--ok-fg)' },
+  watch: { zh: '留意', color: 'var(--warn-fg)' },
+  mismatch: { zh: '差异大', color: 'var(--bad-fg)' },
+  awaiting_bill: { zh: '待账单', color: 'var(--warn-fg)' },
+  unestimated: { zh: '系统漏估', color: 'var(--warn-fg)' },
+  empty: { zh: '未发生', color: 'var(--muted)' },
 }
 
 function SettlementReviewCard() {
@@ -913,8 +917,8 @@ function SettlementReviewCard() {
     run(() => electricityApi.settlementReview({ statement: body }))
   }
   const money = (v: number | null | undefined) => v == null ? '—' : v.toLocaleString('zh-CN', { maximumFractionDigits: 0 })
-  const verdictColor = res?.verdict === 'fully_reconciled' ? '#15803d'
-    : res?.verdict === 'mismatch_found' ? '#b91c1c' : '#b45309'
+  const verdictColor = res?.verdict === 'fully_reconciled' ? 'var(--ok-fg)'
+    : res?.verdict === 'mismatch_found' ? 'var(--bad-fg)' : 'var(--warn-fg)'
   const opt = res?.optimization_review
   const drv = res?.dr_review
 
@@ -939,7 +943,7 @@ function SettlementReviewCard() {
           <Receipt size={14} /> 按粘贴的企业账单复盘
         </button>
       </div>
-      {err && <div style={{ color: '#b91c1c', fontSize: 12, marginTop: 8 }}>{err}</div>}
+      {err && <div style={{ color: 'var(--bad-fg)', fontSize: 12, marginTop: 8 }}>{err}</div>}
 
       {res && (
         <>
@@ -993,7 +997,7 @@ function SettlementReviewCard() {
               <b>优化兑现：</b>
               {opt.status === 'awaiting_meter' ? opt.note :
                 <>事前预计省 {money(opt.planned_savings_yuan)} 元，计量重算实际省 {money(opt.realized_savings_yuan)} 元，
-                  兑现率 <b style={{ color: opt.status === 'realized' ? '#15803d' : '#b45309' }}>{opt.realization_pct}%</b>
+                  兑现率 <b style={{ color: opt.status === 'realized' ? 'var(--ok-fg)' : 'var(--warn-fg)' }}>{opt.realization_pct}%</b>
                   {opt.energy_check && `；总电量偏差 ${opt.energy_check.diff_pct}%（${opt.energy_check.conserved ? '守恒✓' : '异常，需排查'}）`}
                   <span style={{ color: 'var(--muted)' }}>（{opt.note}）</span></>}
             </div>
@@ -1038,7 +1042,7 @@ function SettlementTab() {
               <Pie data={data.composition.filter(c => c.value > 0)} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={(e) => `${String(e.name ?? '').slice(0, 4)} ${String(e.value ?? '')}`}>
                 {data.composition.map((c, i) => <Cell key={i} fill={c.color} />)}
               </Pie>
-              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+              <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
             </PieChart>
           </ResponsiveContainer>
         </Card>
@@ -1067,10 +1071,10 @@ function SettlementTab() {
         <ResponsiveContainer width="100%" height={280}>
           <BarChart data={dailyData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-            <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
-            <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
-            <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" fontSize={12} domain={[0.2, 0.6]} />
-            <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+            <XAxis dataKey="date" stroke="var(--muted)" fontSize={11} />
+            <YAxis yAxisId="left" stroke="var(--muted)" fontSize={12} />
+            <YAxis yAxisId="right" orientation="right" stroke="var(--muted)" fontSize={12} domain={[0.2, 0.6]} />
+            <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
             <Legend />
             <Bar yAxisId="left" dataKey="电费" fill="#00d4ff" radius={[4, 4, 0, 0]} />
             <Line yAxisId="right" type="monotone" dataKey="现货均价" stroke="#f59e0b" strokeWidth={2} dot={{ r: 3 }} />
@@ -1096,6 +1100,431 @@ type FeishuAgent = {
 }
 type FeishuMessage = {
   id: string; sender: string; sender_type: string; content: string; time: string; agent_key: string | null
+}
+
+/* ---- Feishu operations center: real task/doc/ledger/calendar/relay/brief ---- */
+type FeishuCreated = { kind: string; id: string | null; url: string | null } | null
+type RelayRound = { agent: FeishuAgent; reply: string; source: string }
+
+function FeishuOpsBar() {
+  const [busy, setBusy] = useState<string | null>(null)
+  const [brief, setBrief] = useState<string | null>(null)
+  const [briefMode, setBriefMode] = useState<string>('')
+  const [topic, setTopic] = useState('明天日前市场怎么报价，绿电怎么配合？')
+  const [picked, setPicked] = useState<string[]>(['trading', 'green'])
+  const [rounds, setRounds] = useState<RelayRound[]>([])
+  const [groupMsgs, setGroupMsgs] = useState<Array<{ sender_type: string; text: string }>>([])
+  const [evTitle, setEvTitle] = useState('日前现货申报截止')
+  const [evAt, setEvAt] = useState('')
+  const [receipts, setReceipts] = useState<string[]>([])
+  const [agents, setAgents] = useState<FeishuAgent[]>([])
+
+  useQuery({
+    queryKey: ['ops-agents'],
+    queryFn: async () => {
+      const r = await fetch('/api/v1/electricity/feishu/agents')
+      const d = await r.json()
+      setAgents(d.agents ?? [])
+      return d
+    },
+  })
+
+  const note = (mode: string, label: string, created: FeishuCreated) => {
+    const tag = mode === 'live' ? '● 真实' : '○ 离线演示'
+    const link = created?.url ? `（${label}链接：${created.url}）` : ''
+    setReceipts((rs) => [`${tag} ${label}${link}`, ...rs].slice(0, 6))
+  }
+
+  const postJson = async (key: string, url: string, body?: unknown) => {
+    setBusy(key)
+    try {
+      const r = await fetch(url, body ? {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      } : { method: 'POST' })
+      return await r.json()
+    } finally { setBusy(null) }
+  }
+
+  const sendBrief = async () => {
+    const d = await postJson('brief', '/api/v1/electricity/feishu/morning-brief')
+    setBrief(d.brief ?? ''); setBriefMode(d.mode ?? '')
+  }
+  const sendRelay = async () => {
+    if (!topic.trim()) return
+    const d = await postJson('relay', '/api/v1/electricity/feishu/relay', {
+      question: topic.trim(), agent_keys: picked,
+    })
+    setRounds(d.rounds ?? [])
+  }
+  const syncGroup = async () => {
+    setBusy('group')
+    try {
+      const r = await fetch('/api/v1/electricity/feishu/group-messages')
+      const d = await r.json()
+      setGroupMsgs(d.messages ?? [])
+      if (!d.messages?.length) setReceipts((rs) => ['○ 离线演示或群内暂无新消息', ...rs].slice(0, 6))
+    } finally { setBusy(null) }
+  }
+  const sendEvent = async () => {
+    if (!evTitle.trim() || !evAt) return
+    const startMs = new Date(evAt).getTime()
+    const d = await postJson('event', '/api/v1/electricity/feishu/calendar-event', {
+      title: evTitle.trim(), start_ms: startMs,
+      end_ms: startMs + 30 * 60 * 1000,
+      description: 'GreenGrid 算电协同平台自动创建的交易日程',
+    })
+    note(d.mode ?? 'simulated', '日历日程', d.created ?? null)
+  }
+  const toggleAgent = (k: string) => setPicked((ps) =>
+    ps.includes(k) ? ps.filter((x) => x !== k) : [...ps, k].slice(-3))
+
+  return (
+    <Card>
+      <h3><Users size={16} /> 飞书协同中心（真实创建，不只是发卡片）</h3>
+      <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 12px' }}>
+        接通真实飞书后：晨报推到团队群、多位智能体会商汇总、交易截止进飞书日历、结果进多维表台账；未接通时全部自动回退为离线演示，不会报错。
+      </p>
+      <div className="fs-ops-grid">
+        <div className="fs-ops-box">
+          <b><Zap size={14} /> 经营晨报</b>
+          <small>聚合真实行情/待办/数据接入状态，一键推群</small>
+          <button className="btn btn-primary" disabled={busy === 'brief'} onClick={sendBrief}>
+            {busy === 'brief' ? '生成中…' : '生成并推送晨报'}
+          </button>
+          {brief && (
+            <pre className="fs-brief">{brief.replace(/\*\*/g, '')}
+<span className={briefMode === 'live' ? 'prov-tag prov-tag-public' : 'prov-tag prov-tag-simulated'}>
+{briefMode === 'live' ? '● 已推送到真实飞书群' : '○ 离线演示（未推群）'}</span></pre>
+          )}
+        </div>
+
+        <div className="fs-ops-box">
+          <b><Users size={14} /> 多智能体会商</b>
+          <small>最多选 3 位专家依次发言，汇总成会商卡片推群</small>
+          <div className="fs-agent-pick">
+            {agents.map((a) => (
+              <button
+                key={a.key}
+                type="button"
+                className={picked.includes(a.key) ? 'on' : ''}
+                onClick={() => toggleAgent(a.key)}
+                title={a.desc}
+              >{a.icon} {a.name}</button>
+            ))}
+          </div>
+          <input value={topic} onChange={(e) => setTopic(e.target.value)} className="fs-ops-input" />
+          <button className="btn btn-primary" disabled={busy === 'relay'} onClick={sendRelay}>
+            {busy === 'relay' ? '会商中（真实应答约需 30-90 秒）…' : '发起会商'}
+          </button>
+          {rounds.map((r, i) => (
+            <div key={i} className="fs-round">
+              <b>{r.agent.icon} {r.agent.name}
+                <span className={r.source === 'live' ? 'prov-tag prov-tag-public' : 'prov-tag prov-tag-simulated'}>
+                  {r.source === 'live' ? '真实应答' : '内置话术'}</span>
+              </b>
+              <p>{r.reply}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="fs-ops-box">
+          <b><CalendarClock size={14} /> 交易日程进飞书日历</b>
+          <small>把申报截止/交易窗口变成飞书日历提醒</small>
+          <input value={evTitle} onChange={(e) => setEvTitle(e.target.value)} className="fs-ops-input" placeholder="日程标题" />
+          <input type="datetime-local" value={evAt} onChange={(e) => setEvAt(e.target.value)} className="fs-ops-input" />
+          <button className="btn" disabled={busy === 'event'} onClick={sendEvent}>创建日历日程</button>
+        </div>
+
+        <div className="fs-ops-box">
+          <b><MessageSquare size={14} /> 同步真实群消息</b>
+          <small>把飞书团队群最近的消息拉回到系统里</small>
+          <button className="btn" disabled={busy === 'group'} onClick={syncGroup}>
+            {busy === 'group' ? '拉取中…' : '拉取群内最新消息'}
+          </button>
+          {groupMsgs.map((m, i) => (
+            <div key={i} className="fs-round"><b>{m.sender_type}</b><p>{m.text}</p></div>
+          ))}
+        </div>
+      </div>
+      {receipts.length > 0 && (
+        <div className="fs-receipts">
+          {receipts.map((r, i) => <div key={i} className="fs-receipt"><CheckCircle2 size={13} /> {r}</div>)}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const STAGE_DOT: Record<string, string> = {
+  ok: '#10b981', warn: '#f59e0b', skipped: '#64748b', fail: '#ef4444', error: '#ef4444',
+}
+const STAGE_ZH: Record<string, string> = { ok: '完成', warn: '告警', skipped: '跳过', fail: '不通过', error: '错误' }
+const METRIC_ZH: Record<string, string> = {
+  live_count: '真实数据项', simulated_count: '模拟数据项', domain_count: '数据域',
+  load_model: '负荷模型', load_nmae_pct: '负荷归一化误差%', load_day_oos_mae_mw: '当日样本外误差MW',
+  green_mode: '绿电模式', green_oos_mae: '绿电样本外误差',
+  baseline_cost_yuan: '基准成本元', optimized_cost_yuan: '优化后成本元', savings_yuan: '节省元',
+  savings_pct: '节省%', green_share_before_pct: '优化前绿电%', green_share_after_pct: '优化后绿电%',
+  shifted_energy_mwh: '迁移电量MWh', points: '点数', period_minutes: '点间隔分钟',
+  pass: '通过', warn: '告警', fail: '不通过', verdict: '结论', action_count: '动作数',
+}
+const ACTION_META_ZH: Record<string, string> = {
+  boost_window_text: '放量时段', trim_window_text: '收敛时段', added_flex_mwh: '新增弹性MWh',
+  shift_out_text: '错峰移出', shift_in_text: '低价补算', avoided_cost_yuan: '规避成本元',
+  price_hi: '高价线', price_lo: '低价线', charge_text: '充电时段', discharge_text: '放电时段',
+  charge_avg_price: '充电均价', discharge_avg_price: '放电均价', arbitrage_yuan: '套利元',
+  peak_text: '高峰时段', reserve_bid_mw: '预留可调MW', peak_load_mw: '最高负荷MW', power_mw: '储能功率MW',
+  green_threshold_hi: '高绿电阈值', green_threshold_lo: '低绿电阈值', avg_green_in_boost: '放量段均绿电',
+}
+
+function SpotInboxCard() {
+  const [files, setFiles] = useState<SpotFile[]>([])
+  const [url, setUrl] = useState('')
+  const [cookie, setCookie] = useState('')
+  const [showCookie, setShowCookie] = useState(false)
+  const [mxKw, setMxKw] = useState('现货')
+  const [mxDocs, setMxDocs] = useState<MengxiDoc[]>([])
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function scan() {
+    setBusy(true); setMsg(null)
+    try { const r = await electricityApi.spotInbox(); setFiles(r.files) }
+    catch (e) { setMsg(String(e)) } finally { setBusy(false) }
+  }
+  async function fetchUrl() {
+    if (!url.trim()) return
+    setBusy(true); setMsg(null)
+    try {
+      const r = await electricityApi.spotFetch(url.trim(), undefined, cookie.trim() || undefined)
+      setFiles(r.files); setMsg('已下载并解析')
+    }
+    catch (e) { setMsg('下载失败：可能被反爬拦截，可展开“带登录态”粘贴本账号 Cookie 再试，或改用文件投放 ' + String(e)) }
+    finally { setBusy(false) }
+  }
+  async function apply(name: string) {
+    setBusy(true); setMsg(null)
+    try { await electricityApi.spotApply(name); setMsg(`已把 ${name} 载入为当前日前电价（协同优化/自动驾驶选“已载入数据”即用）`) }
+    catch (e) { setMsg(String(e)) } finally { setBusy(false) }
+  }
+  async function mxSearch() {
+    setBusy(true); setMsg(null)
+    try { const r = await electricityApi.mengxiSearch(mxKw.trim()); setMxDocs(r.documents) }
+    catch (e) { setMsg('蒙西公开接口访问失败：' + String(e)) } finally { setBusy(false) }
+  }
+  async function mxPull(id: string) {
+    setBusy(true); setMsg(null)
+    try {
+      const r = await electricityApi.mengxiPull(id)
+      setFiles(r.files); setMsg(`已抓取《${r.title}》${r.saved.length} 个附件，表格已进收件箱`)
+    } catch (e) { setMsg('抓取失败（该附件可能需要市场主体登录）：' + String(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Card>
+      <h3><DownloadCloud size={16} /> 国内现货日报自动接入（收件箱）</h3>
+      <p className="el-hint">
+        把交易中心/市场主体账户导出的日报 CSV/Excel 放进 <code>public_data/prices/spot_inbox/</code>，
+        点扫描即可自动识别省份、日期、96/24 点并换算单位；也可粘贴文件直链下载。官方网页若有反爬拦截，直链会失败，属正常，改用文件投放。
+      </p>
+      <div className="ap-controls">
+        <button className="el-btn" disabled={busy} onClick={scan}>扫描收件箱</button>
+        <input style={{ flex: 1, minWidth: 220 }} placeholder="粘贴日报文件直链 http(s)://…" value={url} onChange={e => setUrl(e.target.value)} />
+        <button className="el-btn" disabled={busy || !url.trim()} onClick={fetchUrl}>下载并解析</button>
+        <button className="el-btn" onClick={() => setShowCookie(v => !v)}>带登录态(可选)</button>
+      </div>
+      {showCookie && (
+        <input style={{ marginTop: 8 }} placeholder="粘贴本账号登录该网站后的 Cookie 串（只用于访问你有权看的内容，不破解验证码）" value={cookie} onChange={e => setCookie(e.target.value)} />
+      )}
+      {msg && <div className="ap-pushed">{msg}</div>}
+      <div className="spot-list">
+        {files.length === 0 && <span className="el-hint">收件箱暂无文件，点“扫描”刷新。</span>}
+        {files.map(f => (
+          <div key={f.filename} className={'spot-row ' + (f.ok ? 'ok' : 'bad')}>
+            <div className="spot-meta">
+              <b>{f.filename}</b>
+              {f.ok
+                ? <span>{f.province ?? '省份未知'} · {f.date ?? '日期未知'} · {f.points}点 · 均{f.avg}元/kWh（{f.min}~{f.max}）· {f.size_kb}KB</span>
+                : <span className="spot-err">无法解析：{f.error}</span>}
+            </div>
+            {f.ok && <button className="el-btn primary" disabled={busy} onClick={() => apply(f.filename)}>载入为电价</button>}
+          </div>
+        ))}
+      </div>
+      <div className="mx-public">
+        <div className="mx-public-head">
+          <b>蒙西官网公开披露（www.imptc.com，免登录自动搜）</b>
+          <span className="el-hint">公开区为通知/规则/汇总；每日96点出清曲线需市场主体账号，账号导出后走上面收件箱。</span>
+        </div>
+        <div className="ap-controls">
+          <input style={{ flex: 1, minWidth: 180 }} placeholder="标题关键词，如 现货/日前/披露" value={mxKw} onChange={e => setMxKw(e.target.value)} />
+          <button className="el-btn" disabled={busy} onClick={mxSearch}>搜索蒙西公开文件</button>
+        </div>
+        {mxDocs.map(d => (
+          <div key={d.document_id} className="spot-row ok">
+            <div className="spot-meta">
+              <b>{d.title}</b>
+              <span>{d.channel_name} · {d.create_time ?? '时间未知'} · {d.attachments.length}个附件{d.has_spreadsheet ? '（含表格，可直接解析）' : ''}</span>
+            </div>
+            {d.attachments.length > 0 && <button className="el-btn" disabled={busy} onClick={() => mxPull(d.document_id)}>抓取附件</button>}
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+function AutoPilotTab() {
+  const [run, setRun] = useState<AutoRun | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [date, setDate] = useState('2025-06-21')
+  const [priceSource, setPriceSource] = useState<'mengxi' | 'shandong' | 'inbox' | 'registry'>('mengxi')
+  const [notify, setNotify] = useState(false)
+  const [pushed, setPushed] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const basisName = Object.fromEntries((run?.policy_basis ?? []).map(b => [b.key, b.name]))
+
+  async function doRun() {
+    setBusy(true); setErr(null); setPushed(null)
+    try {
+      const r = await electricityApi.autoRun({ forecast_date: date || undefined, notify, price_source: priceSource })
+      setRun(r)
+      if (r.pushed) setPushed(r.pushed.mode === 'live' ? `已推送到真实飞书群（${r.pushed.message_id ?? ''}）` : '离线演示：未连接飞书群')
+    } catch (e) { setErr(String(e)) } finally { setBusy(false) }
+  }
+  async function doNotify() {
+    if (!run) return
+    setBusy(true)
+    try {
+      const r = await electricityApi.autoNotify(run.run_id)
+      setPushed(r.mode === 'live' ? `已推送到真实飞书群（${r.message_id ?? ''}）` : '离线演示：未连接飞书群')
+    } catch (e) { setErr(String(e)) } finally { setBusy(false) }
+  }
+
+  const chartData = (run?.periods ?? []).map(p => ({
+    label: String(p.label),
+    电价: Number(p.price),
+    优化后总负荷: Number(p.optimized_total_mw),
+    基准总负荷: Number(p.baseline_total_mw),
+  }))
+
+  return (
+    <div className="el-tab">
+      <Card>
+        <h3><Workflow size={16} /> 算电协同自动驾驶（AutoPilot）</h3>
+        <p className="el-hint">
+          把原来要逐个页面手动点的「数据接入 → 负荷/绿电联合预测 → 日前优化 → 储能充放 → 安全边界校验 →
+          生成执行指令 → 飞书协同」一键串成闭环。所有数字由真实曲线现算，规则依据国家政策与权威论文。
+        </p>
+        <div className="ap-controls">
+          <label>联合预测日期 <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+          <label>电价来源
+            <select value={priceSource} onChange={e => setPriceSource(e.target.value as 'mengxi' | 'shandong' | 'inbox' | 'registry')}>
+              <option value="mengxi">国内·蒙西峰谷分时（官方表，默认）</option>
+              <option value="shandong">国内·山东现货日前出清价（非本地区·算法验证）</option>
+              <option value="inbox">国内·现货日报收件箱（最新一份）</option>
+              <option value="registry">已载入数据（无则内置模拟）</option>
+            </select>
+          </label>
+          <label className="ap-check"><input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} /> 跑完直接推飞书群</label>
+          <button className="el-btn primary" disabled={busy} onClick={doRun}>
+            {busy ? '正在自动运行…' : '一键运行全流程'}
+          </button>
+          {run && <button className="el-btn" disabled={busy} onClick={doNotify}>把本次报告推飞书</button>}
+        </div>
+        {pushed && <div className="ap-pushed">{pushed}</div>}
+        {err && <div className="ap-err">{err}</div>}
+        {run?.price_source_zh && (
+          <div className={'ap-prov ' + (run.price_source === 'registry' ? 'is-sim' : 'is-cn')}>
+            本次优化电价来源：{run.price_source_zh}
+            {run.price_source === 'registry' && '（模拟曲线仅验证流程，不可作为实际收益）'}
+          </div>
+        )}
+      </Card>
+      <SpotInboxCard />
+
+      {run && (
+        <>
+          <div className="el-stat-grid">
+            <StatCard icon={CircleDollarSign} label="优化日省" value={`¥${Number(run.kpis.savings_yuan).toLocaleString()}`} sub={`${run.kpis.savings_pct}%`} color="#10b981" />
+            <StatCard icon={Leaf} label="优化后绿电消纳" value={`${run.kpis.green_share_after_pct}%`} sub={`+${run.kpis.green_share_lift_pp} 个百分点`} color="#00d4ff" />
+            <StatCard icon={Timer} label="跨时迁移电量" value={`${run.kpis.shifted_energy_mwh} MWh`} sub="可延迟算力挪到低价/高绿电时段" color="#f59e0b" />
+            <StatCard icon={ListChecks} label="自动指令" value={`${run.kpis.action_count} 条`} sub={`安全结论：${String(run.kpis.safety_verdict)}`} color="#8b5cf6" />
+          </div>
+
+          <Card>
+            <h3><ShieldCheck size={16} /> 自动化流水线（逐阶段真实结果）</h3>
+            <div className="ap-stages">
+              {run.stages.map(st => (
+                <div key={st.key} className="ap-stage">
+                  <span className="ap-dot" style={{ background: STAGE_DOT[st.status] ?? '#64748b' }} />
+                  <div className="ap-stage-body">
+                    <b>{st.label}</b>
+                    <em>{STAGE_ZH[st.status] ?? st.status}</em>
+                    <div className="ap-metrics">
+                      {Object.entries(st.metrics ?? {}).map(([k, v]) => (
+                        <span key={k}>{METRIC_ZH[k] ?? k}: <b>{v === null || v === undefined || v === '' ? '—' : String(v)}</b></span>
+                      ))}
+                    </div>
+                    {st.detail && <small>{st.detail}</small>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card>
+            <h3><Zap size={16} /> 24 小时自动调度曲线</h3>
+            <ResponsiveContainer width="100%" height={280}>
+              <AreaChart data={chartData}>
+                <defs>
+                  <linearGradient id="apLoad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#00d4ff" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#00d4ff" stopOpacity={0.04} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+                <XAxis dataKey="label" stroke="var(--muted)" fontSize={11} interval={2} />
+                <YAxis yAxisId="left" stroke="var(--muted)" fontSize={12} />
+                <YAxis yAxisId="right" orientation="right" stroke="var(--muted)" fontSize={12} domain={[0, 1]} />
+                <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
+                <Legend />
+                <Area yAxisId="left" type="monotone" dataKey="优化后总负荷" stroke="#00d4ff" fill="url(#apLoad)" strokeWidth={2} />
+                <Line yAxisId="left" type="monotone" dataKey="基准总负荷" stroke="#64748b" strokeDasharray="4 4" dot={false} />
+                <Line yAxisId="right" type="monotone" dataKey="电价" stroke="#f59e0b" strokeWidth={2} dot={false} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </Card>
+
+          <Card>
+            <h3><ListChecks size={16} /> 规则引擎生成的自动执行指令</h3>
+            <div className="ap-actions">
+              {run.actions.map(a => (
+                <div key={a.rule} className="ap-action">
+                  <b>{a.title}</b>
+                  <p>{a.instruction}</p>
+                  <div className="ap-action-meta">
+                    {Object.entries(a).filter(([k]) =>
+                      !['rule', 'title', 'basis', 'instruction'].includes(k) &&
+                      (k.endsWith('_text') || k.endsWith('_mwh') || k.endsWith('_mw') || k.endsWith('_yuan') || k.startsWith('price_') || k.startsWith('green_threshold') || k === 'avg_green_in_boost'))
+                      .map(([k, v]) => <span key={k}>{ACTION_META_ZH[k] ?? k}: {String(v)}</span>)}
+                  </div>
+                  <small>依据：{a.basis.map(b => basisName[b] ?? b).join('；')}</small>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card>
+            <h3><BookOpenCheck size={16} /> 为什么这样自动决策（政策与权威论文依据）</h3>
+            <div className="ap-basis">
+              {run.policy_basis.map(b => (
+                <div key={b.key}><b>{b.name}</b><span>{b.point}</span></div>
+              ))}
+            </div>
+          </Card>
+        </>
+      )}
+    </div>
+  )
 }
 
 function FeishuTab() {
@@ -1159,12 +1588,13 @@ function FeishuTab() {
 
   return (
     <div className="el-tab">
+      <FeishuOpsBar />
       <Card>
         <h3><MessageSquare size={16} /> 算电协同智能体团队（7人）
           {liveMode !== null && (
             <span style={{
               marginLeft: 10, fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 999,
-              color: liveMode ? '#15803d' : '#92400e',
+              color: liveMode ? 'var(--ok-fg)' : 'var(--warn-fg)',
               background: liveMode ? 'rgba(34,197,94,0.12)' : 'rgba(245,158,11,0.14)',
               verticalAlign: 'middle',
             }}>
@@ -1255,7 +1685,7 @@ function ModeBadge({ mode, source }: {
   mode: 'live' | 'simulated'; source?: Provenance
 }) {
   const isPublic = mode === 'live' && source === 'public'
-  const color = mode === 'simulated' ? '#92400e' : isPublic ? '#075985' : '#15803d'
+  const color = mode === 'simulated' ? 'var(--warn-fg)' : isPublic ? 'var(--info-fg)' : 'var(--ok-fg)'
   const bg = mode === 'simulated'
     ? 'rgba(245,158,11,0.14)'
     : isPublic ? 'rgba(14,165,233,0.14)' : 'rgba(34,197,94,0.12)'
@@ -1308,7 +1738,7 @@ function DataSourceStrip({ status, onReset }: {
             </div>
             <p>
               {d.mode === 'live'
-                ? `已载入 ${d.rows} 行 · ${d.source_file ?? '-'}${d.note ? `（${d.note}）` : ''} · ${d.updated_at ?? '-'}`
+                ? `已载入 ${d.rows} 行 · ${d.source_file ?? '-'}${d.note ? ` · ${d.note}` : ''} · ${d.updated_at ?? '-'}`
                 : '尚未载入，当前使用内置模拟数据；可一键载入公开数据或上传企业 CSV'}
             </p>
           </div>
@@ -1368,7 +1798,7 @@ function WorkloadFlexCard({ data, provenance }: {
 }) {
   if (!data) return null
   const colors: Record<string, string> = {
-    rigid: '#94a3b8', deferrable_short: '#00d4ff',
+    rigid: 'var(--muted)', deferrable_short: '#00d4ff',
     continuous_long: '#8b5cf6', interruptible_long: '#22c55e',
   }
   return (
@@ -1380,7 +1810,7 @@ function WorkloadFlexCard({ data, provenance }: {
         <StatCard icon={Zap} label="任务总功率" value={`${fmt(data.total_mw, 2)} MW`} color="#00d4ff" />
         <StatCard icon={TrendingDown} label="可错峰功率" value={`${fmt(data.flexible_mw, 2)} MW`}
           sub={`占比 ${data.flexible_pct}%`} color="#22c55e" />
-        <StatCard icon={ShieldAlert} label="刚性功率" value={`${fmt(data.rigid_mw, 2)} MW`} color="#94a3b8" />
+        <StatCard icon={ShieldAlert} label="刚性功率" value={`${fmt(data.rigid_mw, 2)} MW`} color="var(--muted)" />
         <StatCard icon={MessageSquare} label="任务数量" value={`${data.task_count}`} color="#8b5cf6" />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
@@ -1404,8 +1834,8 @@ function WorkloadFlexCard({ data, provenance }: {
 }
 
 const numberInput: CSSProperties = {
-  width: 64, background: '#0f172a', border: '1px solid #334155', borderRadius: 6,
-  color: '#e2e8f0', padding: '3px 6px', fontSize: 12,
+  width: 64, background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 6,
+  color: 'var(--ink)', padding: '3px 6px', fontSize: 12,
 }
 
 function PublicDataCard({ onApplied, onGreen }: {
@@ -1430,6 +1860,7 @@ function PublicDataCard({ onApplied, onGreen }: {
   const [wlSource, setWlSource] = useState('alibaba_1')
   const [wlDay, setWlDay] = useState(0)
   const [wlMw, setWlMw] = useState(100)
+  const [sdDate, setSdDate] = useState('2025-06-21')
   const effVoltage = voltage || tariffOpts?.default_voltage || 'two_220kv'
   const wlOptions = manifest ? Object.entries(manifest.workloads) : []
 
@@ -1451,8 +1882,8 @@ function PublicDataCard({ onApplied, onGreen }: {
     <Card>
       <h3><PlugZap size={16} /> 一键载入公开数据（不需要企业数据、不需要 API Key）</h3>
       <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 8px' }}>
-        数据来自项目 public_data 本地缓存（蒙西官方峰谷电价表 / 乌兰察布 Open-Meteo 气象 /
-        阿里·Google 真实集群轨迹），载入后徽标显示「◐ 公开数据」，与企业实测数据明确区分。
+        数据来自项目 public_data 本地缓存（山东真实现货日前价 / 蒙西官方峰谷电价表 /
+        乌兰察布 Open-Meteo 气象 / 阿里·Google 真实集群轨迹），载入后徽标显示「◐ 公开数据」，与企业实测数据明确区分。
       </p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <div style={blockStyle}>
@@ -1480,6 +1911,33 @@ function PublicDataCard({ onApplied, onGreen }: {
           </span>
           <span style={{ fontSize: 11, color: 'var(--muted)' }}>
             {tariffOpts?.season_rule}
+          </span>
+        </div>
+
+        <div style={blockStyle}>
+          <b style={{ fontSize: 13 }}>①+ 山东现货日前电价（真实出清·非本地区算法验证）</b>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
+            日期
+            <input type="date"
+              min={manifest?.shandong_spot_dates?.[0] ?? '2024-01-01'}
+              max={manifest?.shandong_spot_dates?.slice(-1)[0] ?? '2026-01-14'}
+              value={sdDate}
+              onChange={e => setSdDate(e.target.value)} style={{ ...numberInput, width: 140 }} />
+            <button className="el-quick-btn" disabled={busy === 'sd'}
+              onClick={() => wrap('sd', async () => {
+                const r = await electricityApi.applyShandongSpot(sdDate)
+                const d = r.day
+                return `已载入山东现货 ${sdDate} 日前曲线：日均 ${d.daily_avg_yuan_mwh.toFixed(1)} 元/MWh，`
+                  + `峰 ${d.peak_hour}:00=${d.peak_price_yuan_mwh.toFixed(1)}、`
+                  + `谷 ${d.trough_hour}:00=${d.trough_price_yuan_mwh.toFixed(1)}`
+                  + (d.negative_hours.length ? `，负电价 ${d.negative_hours.length} 小时` : '')
+              })}>
+              {busy === 'sd' ? '载入中...' : '载入现货日前曲线'}
+            </button>
+          </span>
+          <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+            国网山东现货日前出清真实曲线（2024-01~2026-01 共 {manifest?.shandong_spot_dates?.length ?? 0} 天，元/MWh 自动换算元/kWh）；
+            午间光伏大发常现负价。属非本地区（蒙西）数据，与蒙西绿电/碳因子搭配仅作算法验证，非企业结算价。
           </span>
         </div>
 
@@ -1605,8 +2063,8 @@ function ForecastCard({ onApplied, onGreen }: {
     gActual: fc.green_realized?.[i] ?? null,
   }))
   const inp: CSSProperties = {
-    width: 72, background: '#0f172a', border: '1px solid #334155', borderRadius: 6,
-    color: '#e2e8f0', padding: '3px 6px', fontSize: 12,
+    width: 72, background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 6,
+    color: 'var(--ink)', padding: '3px 6px', fontSize: 12,
   }
 
   return (
@@ -1659,15 +2117,15 @@ function ForecastCard({ onApplied, onGreen }: {
                   + (fc.green_day_oos_mae != null ? `；当日样本外 MAE ${fc.green_day_oos_mae}` : '')}
             </span>
           </div>
-          <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 6 }}>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>
             负荷预测（MW，浅色带为 P10-P90 经验区间，橙色虚线为当日真实值）
           </div>
           <ResponsiveContainer width="100%" height={210}>
             <AreaChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-              <XAxis dataKey="hour" tick={{ fontSize: 10, fill: '#94a3b8' }} interval={2} />
-              <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} width={48} />
-              <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', fontSize: 11 }} />
+              <XAxis dataKey="hour" tick={{ fontSize: 10, fill: 'var(--muted)' }} interval={2} />
+              <YAxis tick={{ fontSize: 10, fill: 'var(--muted)' }} width={48} />
+              <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 11 }} />
               <Area type="monotone" dataKey="bandLo" stackId="b" stroke="none" fill="transparent"
                 isAnimationActive={false} />
               <Area type="monotone" dataKey="band" stackId="b" stroke="none"
@@ -1677,15 +2135,15 @@ function ForecastCard({ onApplied, onGreen }: {
                 strokeDasharray="4 3" name="真实值" />
             </AreaChart>
           </ResponsiveContainer>
-          <div style={{ fontSize: 12, color: '#94a3b8', margin: '8px 0 6px' }}>
+          <div style={{ fontSize: 12, color: 'var(--muted)', margin: '8px 0 6px' }}>
             绿电占比预测（0-1，橙色虚线为当日真实值）
           </div>
           <ResponsiveContainer width="100%" height={190}>
             <LineChart data={chartData} margin={{ top: 6, right: 16, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-              <XAxis dataKey="hour" tick={{ fontSize: 10, fill: '#94a3b8' }} interval={2} />
-              <YAxis domain={[0, 1]} tick={{ fontSize: 10, fill: '#94a3b8' }} width={40} />
-              <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', fontSize: 11 }} />
+              <XAxis dataKey="hour" tick={{ fontSize: 10, fill: 'var(--muted)' }} interval={2} />
+              <YAxis domain={[0, 1]} tick={{ fontSize: 10, fill: 'var(--muted)' }} width={40} />
+              <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 11 }} />
               <Line type="monotone" dataKey="green" stroke="#34d399" dot={false} name="预测绿电占比" />
               <Line type="monotone" dataKey="gActual" stroke="#f59e0b" dot={false}
                 strokeDasharray="4 3" name="真实值" />
@@ -1704,7 +2162,7 @@ function BasisTag({ basis }: { basis: 'data' | 'assumption' }) {
     <span style={{
       fontSize: 10, padding: '1px 6px', borderRadius: 8, whiteSpace: 'nowrap',
       background: data ? 'rgba(14,165,233,.14)' : 'rgba(245,158,11,.14)',
-      color: data ? '#075985' : '#92400e',
+      color: data ? 'var(--info-fg)' : 'var(--warn-fg)',
     }}>{data ? '实测' : '假设'}</span>
   )
 }
@@ -1818,13 +2276,13 @@ function CapabilityCard() {
               padding: '6px 8px', marginBottom: 4, borderRadius: 8,
               background: c.passed ? 'rgba(34,197,94,.10)' : 'rgba(245,158,11,.12)',
             }}>
-              <span style={{ color: c.passed ? '#15803d' : '#92400e' }}>
+              <span style={{ color: c.passed ? 'var(--ok-fg)' : 'var(--warn-fg)' }}>
                 {c.passed ? '✓ 达标' : '✗ 暂不达标'}
               </span>
               <b>{c.scene}</b>
               <span style={{ color: 'var(--muted)' }}>门槛：{c.threshold}；你现在：{c.actual}</span>
               <span style={{ color: 'var(--muted)', fontSize: 10 }}>（{c.source}）</span>
-              {!c.passed && c.hint && <span style={{ color: '#92400e' }}>{c.hint}</span>}
+              {!c.passed && c.hint && <span style={{ color: 'var(--warn-fg)' }}>{c.hint}</span>}
             </div>
           ))}
 
@@ -1924,7 +2382,7 @@ function SafetyCard() {
   const lvColor: Record<string, string> = {
     pass: 'rgba(34,197,94,.10)', warn: 'rgba(245,158,11,.12)', block: 'rgba(234,102,104,.12)',
   }
-  const lvText: Record<string, string> = { pass: '#15803d', warn: '#92400e', block: '#b91c1c' }
+  const lvText: Record<string, string> = { pass: 'var(--ok-fg)', warn: 'var(--warn-fg)', block: 'var(--bad-fg)' }
   const lvIcon: Record<string, string> = { pass: '✓', warn: '!', block: '✗' }
   const alert = review?.feishu_alert
   const rulesQuery = useQuery({
@@ -2034,7 +2492,7 @@ function SafetyCard() {
                   <td style={{ padding: 3, width: 90 }}>{r.category_zh}</td>
                   <td style={{ padding: 3 }}>{r.name_zh}</td>
                   <td style={{ padding: 3 }}>{r.threshold_desc}</td>
-                  <td style={{ padding: 3, color: r.severity === 'hard' ? '#b91c1c' : 'var(--muted)', width: 60 }}>
+                  <td style={{ padding: 3, color: r.severity === 'hard' ? 'var(--bad-fg)' : 'var(--muted)', width: 60 }}>
                     {r.severity === 'hard' ? '硬红线' : '软约束'}
                   </td>
                   <td style={{ padding: 3, color: 'var(--muted)' }}>{r.source}</td>
@@ -2125,20 +2583,20 @@ function StorageCard() {
         生活类比：储能像个“大容量充电宝”——电价便宜的深夜/中午充满，贵的早晚高峰放出来自用，
         少买贵电；同时在负荷冲顶时放电把最大功率压下来，降低两部制电价里的基本电费。
       </p>
-      {err && <div style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{err}</div>}
+      {err && <div style={{ color: 'var(--bad-fg)', fontSize: 12, marginBottom: 8 }}>{err}</div>}
 
       {plan && (
         <>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
             {[
-              ['日峰谷套利(元)', yuan(plan.economics.arbitrage_saving_yuan_day), '#15803d'],
-              ['峰值MW', `${plan.economics.baseline_peak_mw}→${plan.economics.storage_peak_mw}`, '#075985'],
-              ['削峰MW', plan.economics.peak_drop_mw.toFixed(2), '#075985'],
+              ['日峰谷套利(元)', yuan(plan.economics.arbitrage_saving_yuan_day), 'var(--ok-fg)'],
+              ['峰值MW', `${plan.economics.baseline_peak_mw}→${plan.economics.storage_peak_mw}`, 'var(--info-fg)'],
+              ['削峰MW', plan.economics.peak_drop_mw.toFixed(2), 'var(--info-fg)'],
               ['月基本电费省(元)',
                 plan.economics.demand_charge_saving_yuan_month == null
-                  ? '需填需量电价' : yuan(plan.economics.demand_charge_saving_yuan_month), '#15803d'],
-              ['等效循环/日', plan.throughput.equivalent_cycles_day.toFixed(2), '#6b21a8'],
-              ['初/末SOC%', `${plan.throughput.init_soc_pct}→${plan.throughput.final_soc_pct}`, '#6b21a8'],
+                  ? '需填需量电价' : yuan(plan.economics.demand_charge_saving_yuan_month), 'var(--ok-fg)'],
+              ['等效循环/日', plan.throughput.equivalent_cycles_day.toFixed(2), 'var(--purple-fg)'],
+              ['初/末SOC%', `${plan.throughput.init_soc_pct}→${plan.throughput.final_soc_pct}`, 'var(--purple-fg)'],
             ].map(([label, val, color]) => (
               <div key={label} style={{
                 minWidth: 120, padding: '8px 10px', borderRadius: 10,
@@ -2159,7 +2617,7 @@ function StorageCard() {
               <YAxis yAxisId="soc" orientation="right" domain={[0, 100]} fontSize={10} unit="%" />
               <Tooltip />
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Area yAxisId="" type="monotone" dataKey="load" name="原始负荷MW" stroke="#9ca3af"
+              <Area yAxisId="" type="monotone" dataKey="load" name="原始负荷MW" stroke="var(--muted)"
                 fill="rgba(156,163,175,.18)" strokeWidth={1.5} />
               <Area yAxisId="" type="monotone" dataKey="grid" name="储能后上网MW" stroke="#0ea5e9"
                 fill="rgba(14,165,233,.16)" strokeWidth={2} />
@@ -2184,7 +2642,7 @@ function StorageCard() {
           <div style={{
             fontSize: 12, padding: '8px 10px', borderRadius: 8, marginTop: 8,
             background: allSafe ? 'rgba(34,197,94,.10)' : 'rgba(234,102,104,.10)',
-            color: allSafe ? '#15803d' : '#b91c1c', fontWeight: 600,
+            color: allSafe ? 'var(--ok-fg)' : 'var(--bad-fg)', fontWeight: 600,
           }}>
             安全自检：{allSafe ? '全部满足（SOC在带内、功率不超PCS、不向公网反送）' : '存在越限，请检查参数'}
             <span style={{ fontWeight: 400, marginLeft: 8 }}>
@@ -2283,18 +2741,18 @@ function SglsCard() {
         生活类比：绿电是“自家屋顶发的电”，优先自己用、用不完先充进“充电宝（储能）”，再多余才考虑上网/弃掉；
         不够用先放储能、最后才向电网买。默认碳因子 0.5857 是西北区域官方值（kgCO2/kWh）。
       </p>
-      {err && <div style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{err}</div>}
+      {err && <div style={{ color: 'var(--bad-fg)', fontSize: 12, marginBottom: 8 }}>{err}</div>}
 
       {b && res && (
         <>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
             {[
-              ['绿电供能占比%', `${b.green_share_of_load_pct}`, '#15803d'],
-              ['绿电自发自用率%', `${b.renewable_self_consumption_pct}`, '#15803d'],
-              ['网购电量MWh', fmt(b.energy_mwh.grid_import), '#b45309'],
-              ['网购峰值MW', b.grid_import_peak_mw.toFixed(1), '#b45309'],
-              [allowExport ? '余电外送MWh' : '弃电MWh', fmt(b.energy_mwh.export_or_curtail), '#6b21a8'],
-              ['网购碳排放', co2t(b.grid_co2_kg), '#374151'],
+              ['绿电供能占比%', `${b.green_share_of_load_pct}`, 'var(--ok-fg)'],
+              ['绿电自发自用率%', `${b.renewable_self_consumption_pct}`, 'var(--ok-fg)'],
+              ['网购电量MWh', fmt(b.energy_mwh.grid_import), 'var(--warn-fg)'],
+              ['网购峰值MW', b.grid_import_peak_mw.toFixed(1), 'var(--warn-fg)'],
+              [allowExport ? '余电外送MWh' : '弃电MWh', fmt(b.energy_mwh.export_or_curtail), 'var(--purple-fg)'],
+              ['网购碳排放', co2t(b.grid_co2_kg), 'var(--ink)'],
             ].map(([label, val, color]) => (
               <div key={label} style={{
                 minWidth: 118, padding: '8px 10px', borderRadius: 10,
@@ -2307,7 +2765,7 @@ function SglsCard() {
             <div style={{
               padding: '8px 10px', borderRadius: 10, fontSize: 12, alignSelf: 'center', fontWeight: 600,
               background: b.conservation_check.balanced ? 'rgba(34,197,94,.10)' : 'rgba(234,102,104,.10)',
-              color: b.conservation_check.balanced ? '#15803d' : '#b91c1c',
+              color: b.conservation_check.balanced ? 'var(--ok-fg)' : 'var(--bad-fg)',
             }}>
               能量守恒校验：{b.conservation_check.balanced ? '✓ 两条电量账都对平' : '✗ 未对平'}
             </div>
@@ -2326,7 +2784,7 @@ function SglsCard() {
                 fill="rgba(34,197,94,.18)" strokeWidth={1.6} />
               <Area yAxisId="" type="monotone" dataKey="grid" name="电网购买MW" stroke="#f59e0b"
                 fill="rgba(245,158,11,.16)" strokeWidth={1.6} />
-              <Line yAxisId="" type="monotone" dataKey="load" name="负荷MW" stroke="#6b7280" strokeWidth={2} dot={false} />
+              <Line yAxisId="" type="monotone" dataKey="load" name="负荷MW" stroke="var(--muted)" strokeWidth={2} dot={false} />
               <Line yAxisId="soc" type="monotone" dataKey="soc" name="储能SOC%" stroke="#8b5cf6" dot={false} strokeWidth={1.4} />
             </AreaChart>
           </ResponsiveContainer>
@@ -2350,7 +2808,7 @@ function SglsCard() {
                   <td style={{ textAlign: 'left', padding: '6px 8px' }}>{sc.label}</td>
                   <td style={{ padding: '6px 8px' }}>{fmt(sc.grid_import_mwh)}</td>
                   <td style={{ padding: '6px 8px' }}>{sc.grid_import_peak_mw.toFixed(1)}</td>
-                  <td style={{ padding: '6px 8px', color: '#15803d', fontWeight: 600 }}>{sc.green_share_of_load_pct}</td>
+                  <td style={{ padding: '6px 8px', color: 'var(--ok-fg)', fontWeight: 600 }}>{sc.green_share_of_load_pct}</td>
                   <td style={{ padding: '6px 8px' }}>{sc.renewable_self_consumption_pct}</td>
                   <td style={{ padding: '6px 8px' }}>{fmt(sc.export_or_curtail_mwh)}</td>
                   <td style={{ padding: '6px 8px' }}>{co2t(sc.grid_co2_kg)}</td>
@@ -2402,15 +2860,15 @@ function DrWorkbenchCard() {
     invitation: '1邀约', capability: '2评估', declaration: '3申报',
     dispatch: '4执行', metering: '5核证', settlement: '6结算',
   }
-  const gateColor = (g?: string) => g === 'passed' ? '#15803d'
-    : g === 'awaiting_data' ? '#b45309' : g === 'blocked' ? '#b91c1c' : '#6b7280'
+  const gateColor = (g?: string) => g === 'passed' ? 'var(--ok-fg)'
+    : g === 'awaiting_data' ? 'var(--warn-fg)' : g === 'blocked' ? 'var(--bad-fg)' : 'var(--muted)'
   const ev = res?.capability_evaluation
   const vs = res?.verification_settlement
   const hourly = vs?.hourly
   const chartData = hourly ? res!.dispatch.baseline_event_mw.map((b, i) => ({
     t: `${startH + i}:00`, base: b, actual: hourly.actual_mw[i], delivered: hourly.delivered_mw[i],
   })) : []
-  const decColor = ev?.decision === 'accept' ? '#15803d' : ev?.decision === 'partial' ? '#b45309' : '#b91c1c'
+  const decColor = ev?.decision === 'accept' ? 'var(--ok-fg)' : ev?.decision === 'partial' ? 'var(--warn-fg)' : 'var(--bad-fg)'
   const decZh: Record<string, string> = { accept: '可承接', partial: '建议部分承接', reject: '不能承接' }
 
   return (
@@ -2439,7 +2897,7 @@ function DrWorkbenchCard() {
           <Workflow size={14} /> {loading ? '跑链中...' : '跑一遍全链'}
         </button>
       </div>
-      {err && <div style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{err}</div>}
+      {err && <div style={{ color: 'var(--bad-fg)', fontSize: 12, marginBottom: 8 }}>{err}</div>}
 
       {res && (
         <>
@@ -2470,8 +2928,8 @@ function DrWorkbenchCard() {
               {res.declaration.bid_price_yuan_per_mwh}元/MWh（已冻结）</div>
             <div><b>基线时段均值：</b>{res.baseline.baseline_event_avg_mw}MW（{res.baseline.method}）</div>
             <div><b>安全门：</b>{res.dispatch.safety_review.verdict === 'pass'
-              ? <span style={{ color: '#15803d' }}>✓ 通过，未破保安负荷 {res.dispatch.security_load_mw}MW</span>
-              : <span style={{ color: '#b91c1c' }}>{res.dispatch.safety_review.verdict}</span>}</div>
+              ? <span style={{ color: 'var(--ok-fg)' }}>✓ 通过，未破保安负荷 {res.dispatch.security_load_mw}MW</span>
+              : <span style={{ color: 'var(--bad-fg)' }}>{res.dispatch.safety_review.verdict}</span>}</div>
           </div>
 
           <div style={{ fontSize: 12, marginBottom: 6 }}><b>执行分解（压降量分到资源块）：</b>
@@ -2481,17 +2939,17 @@ function DrWorkbenchCard() {
 
           {vs?.status === 'awaiting_meter_data' ? (
             <div style={{ padding: 10, borderRadius: 10, background: 'rgba(245,158,11,.12)',
-              color: '#92400e', fontSize: 13 }}>
+              color: 'var(--warn-fg)', fontSize: 13 }}>
               计量核证：{vs.note}
             </div>
           ) : vs && (
             <>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
                 {[
-                  ['执行率%', `${vs.performance_pct}`, vs.meets_performance_floor ? '#15803d' : '#b91c1c'],
-                  ['响应电量MWh', `${vs.delivered_mwh}`, '#374151'],
-                  ['平均偏差%', `${vs.avg_deviation_pct}`, vs.deviation_warning ? '#b45309' : '#15803d'],
-                  ['结算补偿元', `${(vs.settlement?.reward_yuan ?? 0).toLocaleString()}`, '#15803d'],
+                  ['执行率%', `${vs.performance_pct}`, vs.meets_performance_floor ? 'var(--ok-fg)' : 'var(--bad-fg)'],
+                  ['响应电量MWh', `${vs.delivered_mwh}`, 'var(--ink)'],
+                  ['平均偏差%', `${vs.avg_deviation_pct}`, vs.deviation_warning ? 'var(--warn-fg)' : 'var(--ok-fg)'],
+                  ['结算补偿元', `${(vs.settlement?.reward_yuan ?? 0).toLocaleString()}`, 'var(--ok-fg)'],
                 ].map(([l, v, c]) => (
                   <div key={l} style={{ minWidth: 110, padding: '8px 10px', borderRadius: 10,
                     background: 'rgba(0,0,0,.03)', border: '1px solid var(--border)' }}>
@@ -2510,7 +2968,7 @@ function DrWorkbenchCard() {
                   <YAxis fontSize={10} unit="MW" />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Line type="monotone" dataKey="base" name="基线负荷" stroke="#6b7280" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="base" name="基线负荷" stroke="var(--muted)" strokeWidth={2} dot={false} />
                   <Line type="monotone" dataKey="actual" name="实际负荷" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 3" dot={false} />
                   <Line type="monotone" dataKey="delivered" name="实际压降" stroke="#22c55e" strokeWidth={1.6} dot={false} />
                 </LineChart>
@@ -2520,6 +2978,92 @@ function DrWorkbenchCard() {
           )}
           <p style={{ fontSize: 11, color: 'var(--muted)', margin: '6px 0 0' }}>
             基线来源：{res.baseline_lineage}；依据 {res.policy_refs.join('；')}
+          </p>
+        </>
+      )}
+    </Card>
+  )
+}
+
+// 把后端触发原因键（price:200.0% / load:-7.00MW）翻译成中文人话
+function rollingTriggerZh(t: string): string {
+  const m = t.match(/^(price|load):?(-?[\d.]+%?|.*)$/)
+  if (!m) return t
+  const val = m[2]
+  if (m[1] === 'price') return `电价偏离${val}`
+  return `负荷偏离${val}`
+}
+
+function RollingCard() {
+  const [res, setRes] = useState<RollingReplay | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try { setRes(await electricityApi.rollingDemo()) } finally { setBusy(false) }
+  }
+  const c = res?.costs_yuan
+  const sv = res?.savings_yuan
+  const chartData = res?.series.hours.map((h, i) => ({
+    h: `${Math.round(h)}时`,
+    自然基线: res.series.flex_baseline_mw[i],
+    死守日前: res.series.flex_dayahead_mw[i],
+    滚动执行: res.series.flex_rolling_mw[i],
+    最新电价: res.series.prices_now[i],
+  })) ?? []
+  return (
+    <Card>
+      <h3><RotateCcw size={16} /> 日内滚动优化（触发式：无新信息不折腾）</h3>
+      <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 8px' }}>
+        日前计划排好后，当天每 4 小时看一次：只有最新电价/实际负荷出现超阈变化才重算剩余时段，
+        已执行时段冻结，每轮过电气安全门。回测 41 天证明：固定分时电价下盲目定时重排 0 胜率，
+        所以默认“无触发就持有日前计划”。
+      </p>
+      <button className="el-quick-btn" disabled={busy} onClick={run}>
+        <RotateCcw size={14} /> {busy ? '回放计算中...' : '公开数据历史回放（含价格反转压力情景）'}
+      </button>
+      {res && (
+        <>
+          <div className="el-stat-grid" style={{ marginTop: 10 }}>
+            <StatCard icon={CircleDollarSign} label="不优化电费" value={`${fmt(c?.no_optimization ?? 0, 0)} 元`} color="var(--muted)" />
+            <StatCard icon={CircleDollarSign} label="死守日前计划" value={`${fmt(c?.day_ahead_only ?? 0, 0)} 元`} color="#f59e0b" />
+            <StatCard icon={CircleDollarSign} label="触发式滚动" value={`${fmt(c?.intraday_rolling ?? 0, 0)} 元`} color="#00d4ff" />
+            <StatCard icon={TrendingDown} label="滚动比死守省" value={`${fmt(sv?.rolling_beats_dayahead ?? 0, 0)} 元`}
+              sub={`重算${res.replan_count}次/持有${res.hold_count}次`} color="#22c55e" />
+            <StatCard icon={Gauge} label="计划调整电量" value={`${fmt(res.total_adjustment_mwh, 1)} MWh`}
+              sub={`负荷预测MAE ${res.rigid_forecast_mae_mw}MW`} color="#8b5cf6" />
+            <StatCard icon={ShieldCheck} label="安全门违规" value={`${res.safety_violation_count} 次`}
+              sub={`绿电消纳 ${res.green_share_pct.intraday_rolling}%`}
+              color={res.safety_violation_count === 0 ? '#22c55e' : '#ef4444'} />
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0' }}>
+            {res.roll_log.map((l, i) => (
+              <span key={i} style={{
+                fontSize: 11, padding: '3px 8px', borderRadius: 8,
+                background: l.action === 'replan' ? 'rgba(14,165,233,.14)' : 'rgba(148,163,184,.14)',
+                color: l.action === 'replan' ? '#7dd3fc' : 'var(--muted)',
+              }}>
+                {l.at_hour}时 {l.action === 'replan' ? `重算（${l.triggers.map(rollingTriggerZh).join('、')}）调${fmt(l.adjustment_mwh, 1)}MWh` : '持有'}
+                {l.safety_verdict !== 'pass' && ' ·安全拦截'}
+              </span>
+            ))}
+          </div>
+          <ResponsiveContainer width="100%" height={300}>
+            <AreaChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
+              <XAxis dataKey="h" stroke="var(--muted)" fontSize={11} interval={3} />
+              <YAxis yAxisId="left" stroke="var(--muted)" fontSize={12} />
+              <YAxis yAxisId="right" orientation="right" stroke="var(--muted)" fontSize={12} />
+              <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
+              <Legend />
+              <Area yAxisId="left" type="monotone" dataKey="自然基线" stroke="var(--muted)" fill="#64748b20" strokeWidth={1.5} />
+              <Area yAxisId="left" type="monotone" dataKey="死守日前" stroke="#f59e0b" fill="transparent" strokeWidth={2} strokeDasharray="5 4" />
+              <Area yAxisId="left" type="monotone" dataKey="滚动执行" stroke="#00d4ff" fill="#00d4ff20" strokeWidth={2} />
+              <Line yAxisId="right" type="monotone" dataKey="最新电价" stroke="#34d399" strokeWidth={1.5} dot={false} />
+            </AreaChart>
+          </ResponsiveContainer>
+          <p style={{ fontSize: 11, color: 'var(--muted)', margin: '6px 0 0' }}>
+            {res.note}；压力情景为机制演示（非真实行情）：13-15点×3、20-22点×0.3。
+            回测证据：{String(res.backtest_evidence.days)}天{String(res.backtest_evidence.conclusion)}
           </p>
         </>
       )}
@@ -2566,6 +3110,7 @@ function CoordinationTab() {
       <ForecastCard onApplied={() => refetch()} onGreen={(c, label) => {
         setGreenOverride(c); setGreenLabel(label); setGreenCurve(null)
       }} />
+      <RollingCard />
       <CapabilityCard />
       <SafetyCard />
       <StorageCard />
@@ -2612,7 +3157,7 @@ function CoordinationTab() {
         {m && (
           <>
             <div className="el-stat-grid">
-              <StatCard icon={CircleDollarSign} label="优化前日电费" value={`${fmt(m.baseline_cost_yuan, 0)} 元`} color="#94a3b8" />
+              <StatCard icon={CircleDollarSign} label="优化前日电费" value={`${fmt(m.baseline_cost_yuan, 0)} 元`} color="var(--muted)" />
               <StatCard icon={CircleDollarSign} label="优化后日电费" value={`${fmt(m.optimized_cost_yuan, 0)} 元`} color="#00d4ff" />
               <StatCard icon={TrendingDown} label="每日节省" value={`${fmt(m.savings_yuan, 0)} 元`}
                 sub={`降幅 ${m.savings_pct}%`} color="#22c55e" />
@@ -2625,12 +3170,12 @@ function CoordinationTab() {
             <ResponsiveContainer width="100%" height={320}>
               <AreaChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-                <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} interval="preserveStartEnd" />
-                <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
-                <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" fontSize={12} />
-                <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} />
+                <XAxis dataKey="label" stroke="var(--muted)" fontSize={11} interval="preserveStartEnd" />
+                <YAxis yAxisId="left" stroke="var(--muted)" fontSize={12} />
+                <YAxis yAxisId="right" orientation="right" stroke="var(--muted)" fontSize={12} />
+                <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }} />
                 <Legend />
-                <Area yAxisId="left" type="monotone" dataKey="优化前" stroke="#64748b" fill="#64748b30" strokeWidth={2} />
+                <Area yAxisId="left" type="monotone" dataKey="优化前" stroke="var(--muted)" fill="#64748b30" strokeWidth={2} />
                 <Area yAxisId="left" type="monotone" dataKey="优化后" stroke="#00d4ff" fill="#00d4ff20" strokeWidth={2} />
                 <Line yAxisId="right" type="monotone" dataKey="电价" stroke="#f59e0b" strokeWidth={1.5} dot={false} />
               </AreaChart>
@@ -2644,16 +3189,29 @@ function CoordinationTab() {
 
 /* ============================ Main Page ============================ */
 export function ElectricityPage() {
-  const [tab, setTab] = useState<TabKey>('workbench')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab') as TabKey | null
+  const [tab, setTabState] = useState<TabKey>(
+    urlTab && TABS.some(t => t.key === urlTab) ? urlTab : 'workbench',
+  )
+  // 二级菜单点击（URL 变化）时同步内部 Tab
+  useEffect(() => {
+    if (urlTab && TABS.some(t => t.key === urlTab)) setTabState(urlTab)
+  }, [urlTab])
+  const setTab = (key: TabKey) => {
+    setTabState(key)
+    setSearchParams({ tab: key }, { replace: true })
+  }
   const { data: dsStatus } = useQuery({
     queryKey: ['el-datasources-header'], queryFn: electricityApi.dataSources,
   })
+  const activeTabMeta = TABS.find((t) => t.key === tab) ?? TABS[0]!
   return (
     <main className="page electricity-page">
       <PageHeader
-        eyebrow="电力交易"
-        title="AI 数据中心电力交易决策"
-        description="融合广东电力现货市场行情、负荷调度、绿电合规、需求响应与结算对账，为 100MW AI 数据中心提供全链路交易决策支持。"
+        eyebrow="电力协同"
+        title={activeTabMeta.label}
+        description={activeTabMeta.desc}
         actions={
           <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             {dsStatus && (
@@ -2661,7 +3219,14 @@ export function ElectricityPage() {
                 <ModeBadge mode={dsStatus.overall} source={overallProvenance(dsStatus)} />
               </span>
             )}
-            <span className="el-provenance">数据基准：2026年8月广东现货市场模拟</span>
+            <span className="el-provenance">
+              {(() => {
+                const src = dsStatus ? overallProvenance(dsStatus) : 'simulated'
+                if (src === 'enterprise') return '数据基准：企业真实数据（实测/上传 CSV）'
+                if (src === 'public') return '数据基准：公开数据（蒙西电价/乌兰察布气象/集群轨迹），其余为模拟'
+                return '数据基准：蒙西官方峰谷分时电价，负荷/绿电为模拟（载入公开数据后切换）'
+              })()}
+            </span>
           </span>
         }
       />
@@ -2681,7 +3246,8 @@ export function ElectricityPage() {
       {tab === 'green' && <GreenTab />}
       {tab === 'dr' && <DRTab />}
       {tab === 'settlement' && <SettlementTab />}
-      {tab === 'feishu' && <FeishuTab />}
+      {tab === 'autopilot' && <AutoPilotTab />}
+        {tab === 'feishu' && <FeishuTab />}
     </main>
   )
 }
